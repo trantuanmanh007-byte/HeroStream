@@ -1,0 +1,2449 @@
+<!DOCTYPE html>
+<html lang="vi" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HeroStream — Rạp Phim Siêu Anh Hùng Cá Nhân</title>
+
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          colors: {
+            cinema: '#0a0c12',
+            surface: '#121622',
+            card: '#171c2b',
+            crimson: '#e50914',
+            heroBlue: '#3b82f6'
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <!-- HLS.js for .m3u8 multi-track streaming -->
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+
+  <style>
+    body {
+      background-color: #0a0c12;
+      color: #f3f4f6;
+      font-family: 'Inter', sans-serif;
+      overflow-x: hidden;
+    }
+
+    /* Thanh cuộn tùy chỉnh chuẩn rạp phim */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #0a0c12; }
+    ::-webkit-scrollbar-thumb { background: #262e42; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #e50914; }
+
+    /* Hiệu ứng kính mờ Glassmorphism */
+    .glass {
+      background: rgba(10, 12, 18, 0.82);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .glass-card {
+      background: rgba(23, 28, 43, 0.72);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    @keyframes spin-slow {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .animate-spin-sync { animation: spin-slow 0.9s linear infinite; }
+
+    .movie-card {
+      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease;
+    }
+    .movie-card:hover {
+      transform: translateY(-6px) scale(1.02);
+      box-shadow: 0 20px 35px -10px rgba(0, 0, 0, 0.8), 0 0 20px rgba(229, 9, 20, 0.2);
+    }
+
+    /* Khung trình phát toàn màn hình giữ nguyên lớp phủ phụ đề tùy biến */
+    #player-stage:fullscreen {
+      width: 100vw;
+      height: 100vh;
+      max-width: none;
+      aspect-ratio: auto;
+      background: #000;
+    }
+    #player-stage:fullscreen video {
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Đổ bóng chữ phụ đề giúp đọc rõ trên mọi nền phim */
+    .sub-text-shadow {
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95), 0 0 2px rgba(0, 0, 0, 1);
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-[#0a0c12] text-gray-100 selection:bg-[#e50914] selection:text-white pb-20 md:pb-10">
+
+  <!-- ==================== THANH ĐIỀU HƯỚNG TRÊN CÙNG ==================== -->
+  <header class="fixed top-0 inset-x-0 z-40 glass">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <!-- Logo -->
+      <button onclick="switchTab('home')" class="flex items-center gap-2.5 shrink-0 group focus:outline-none">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-[#e50914] to-[#b20710] flex items-center justify-center shadow-lg shadow-red-600/30 group-hover:scale-105 transition">
+          <i data-lucide="zap" class="w-5 h-5 text-white fill-white"></i>
+        </div>
+        <div class="text-left">
+          <span class="text-lg sm:text-xl font-black tracking-tight text-white">Hero<span class="text-[#e50914]">Stream</span></span>
+          <span class="hidden sm:block text-[10px] uppercase tracking-widest text-blue-400 font-semibold -mt-1">Vietsub & AI Edition</span>
+        </div>
+      </button>
+
+      <!-- Menu Desktop -->
+      <nav class="hidden lg:flex items-center gap-1 bg-white/5 p-1 rounded-xl border border-white/10">
+        <button data-tab="home" onclick="switchTab('home')" class="nav-btn px-3.5 py-1.5 rounded-lg text-sm font-medium transition">Trang chủ</button>
+        <button data-tab="playable" onclick="switchTab('playable')" class="nav-btn px-3.5 py-1.5 rounded-lg text-sm font-medium transition">Phát ngay</button>
+        <button data-tab="universe" onclick="switchTab('universe')" class="nav-btn px-3.5 py-1.5 rounded-lg text-sm font-medium transition">Vũ trụ</button>
+        <button data-tab="favorites" onclick="switchTab('favorites')" class="nav-btn px-3.5 py-1.5 rounded-lg text-sm font-medium transition flex items-center gap-1.5">
+          Yêu thích <span id="nav-fav-count" class="text-[11px] bg-white/10 px-1.5 py-0.5 rounded-full">0</span>
+        </button>
+        <button data-tab="sources" onclick="switchTab('sources')" class="nav-btn px-3.5 py-1.5 rounded-lg text-sm font-medium transition">Nguồn cá nhân</button>
+      </nav>
+
+      <!-- Thanh tìm kiếm & Nút đồng bộ -->
+      <div class="flex items-center gap-2 sm:gap-3 flex-1 lg:flex-initial justify-end max-w-md">
+        <div class="relative flex-1 sm:w-52 md:w-64">
+          <i data-lucide="search" class="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+          <input
+            id="search-input"
+            type="text"
+            placeholder="Tìm phim, Batman, Marvel..."
+            oninput="handleSearch(this.value)"
+            class="w-full bg-white/5 hover:bg-white/10 focus:bg-[#121622] border border-white/10 focus:border-[#3b82f6] rounded-xl pl-9 pr-8 py-2 text-sm text-white placeholder-gray-400 outline-none transition"
+          />
+          <button id="clear-search-btn" onclick="clearSearch()" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <button
+          id="sync-all-btn"
+          onclick="syncAllSources(true)"
+          title="Đồng bộ tất cả nguồn phim"
+          class="flex items-center gap-2 px-3 py-2 rounded-xl bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/30 text-blue-300 text-sm font-medium transition shrink-0"
+        >
+          <i id="sync-icon" data-lucide="refresh-cw" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">Đồng bộ</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== NỘI DUNG CHÍNH ==================== -->
+  <main class="pt-16 max-w-7xl mx-auto px-4 sm:px-6">
+    <!-- Thanh trạng thái nguồn & Phát nhanh -->
+    <div id="status-bar" class="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-gray-400 bg-white/[0.03] border border-white/5 rounded-xl px-4 py-2.5">
+      <div class="flex items-center gap-2 flex-wrap">
+        <span class="inline-flex items-center gap-1.5 text-emerald-400 font-medium">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          Trực tuyến
+        </span>
+        <span class="text-white/20">|</span>
+        <span id="status-summary">Đang khởi tạo kho phim siêu anh hùng...</span>
+      </div>
+      <div class="flex items-center gap-3 flex-wrap">
+        <span id="last-sync-label" class="text-gray-500">Chưa đồng bộ</span>
+        <button onclick="openQuickPlayModal()" class="text-blue-400 hover:text-blue-300 font-semibold flex items-center gap-1">
+          <i data-lucide="play-circle" class="w-3.5 h-3.5"></i> Phát nhanh URL / File + Sub
+        </button>
+      </div>
+    </div>
+
+    <!-- KHU VỰC HIỂN THỊ TAB -->
+    <div id="app-content" class="mt-5 space-y-8"></div>
+  </main>
+
+  <!-- ==================== THANH ĐIỀU HƯỚNG DƯỚI CHO MOBILE ==================== -->
+  <nav class="lg:hidden fixed bottom-0 inset-x-0 z-40 glass border-t border-white/10 px-2 py-1.5">
+    <div class="grid grid-cols-5 gap-1">
+      <button data-tab="home" onclick="switchTab('home')" class="mobile-nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-[11px] font-medium">
+        <i data-lucide="home" class="w-5 h-5 mb-0.5"></i> Trang chủ
+      </button>
+      <button data-tab="playable" onclick="switchTab('playable')" class="mobile-nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-[11px] font-medium">
+        <i data-lucide="play" class="w-5 h-5 mb-0.5"></i> Phát ngay
+      </button>
+      <button data-tab="universe" onclick="switchTab('universe')" class="mobile-nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-[11px] font-medium">
+        <i data-lucide="sparkles" class="w-5 h-5 mb-0.5"></i> Vũ trụ
+      </button>
+      <button data-tab="favorites" onclick="switchTab('favorites')" class="mobile-nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-[11px] font-medium">
+        <i data-lucide="heart" class="w-5 h-5 mb-0.5"></i> Yêu thích
+      </button>
+      <button data-tab="sources" onclick="switchTab('sources')" class="mobile-nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-[11px] font-medium">
+        <i data-lucide="database" class="w-5 h-5 mb-0.5"></i> Nguồn
+      </button>
+    </div>
+  </nav>
+
+  <!-- ==================== MODAL TRÌNH PHÁT PHIM (CINEMA PLAYER) ==================== -->
+  <div id="player-modal" class="fixed inset-0 z-50 hidden bg-black/92 backdrop-blur-md overflow-y-auto">
+    <div class="min-h-screen flex items-center justify-center p-2 sm:p-5">
+      <div class="w-full max-w-6xl bg-[#111520] border border-white/10 rounded-2xl overflow-hidden shadow-2xl">
+
+        <!-- Header Modal -->
+        <div class="flex items-center justify-between px-4 sm:px-6 py-3.5 border-b border-white/10 bg-[#0d1018]">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span id="player-badge" class="px-2.5 py-0.5 rounded-md text-xs font-bold bg-[#e50914] text-white shrink-0">HD</span>
+            <h2 id="player-title" class="text-base sm:text-lg font-bold text-white truncate">Đang tải phim...</h2>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="player-fav-btn" onclick="toggleFavoriteCurrent()" class="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-semibold text-white flex items-center gap-1.5 transition">
+              <i data-lucide="heart" class="w-3.5 h-3.5"></i> <span class="hidden sm:inline">Yêu thích</span>
+            </button>
+            <button onclick="closePlayer()" class="p-2 rounded-xl bg-white/5 hover:bg-white/15 text-gray-300 hover:text-white transition" title="Đóng (Esc)">
+              <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- KHUNG VIDEO + LỚP PHỦ PHỤ ĐỀ TÙY BIẾN (FULLSCREEN CONTAINER) -->
+        <div id="player-stage" class="relative bg-black aspect-video w-full flex items-center justify-center group select-none overflow-hidden">
+          <video id="cinema-video" class="w-full h-full object-contain" controls playsinline crossorigin="anonymous"></video>
+
+          <!-- Lớp phủ Phụ đề Tùy biến (Hiển thị mượt mà cả khi Toàn màn hình) -->
+          <div
+            id="subtitle-overlay"
+            class="pointer-events-none absolute inset-x-4 flex flex-col items-center justify-end text-center z-20 transition-all duration-150"
+            style="bottom: 10%;"
+          >
+            <div id="subtitle-box" class="hidden max-w-4xl px-4 py-1.5 rounded-xl sub-text-shadow leading-snug">
+              <div id="subtitle-vi-line" class="font-bold text-white"></div>
+              <div id="subtitle-orig-line" class="text-amber-200/90 mt-0.5"></div>
+            </div>
+          </div>
+
+          <!-- Thông báo nhanh trên màn hình video (OSD cho phím tắt / delay) -->
+          <div id="video-osd" class="pointer-events-none hidden absolute top-5 left-1/2 -translate-x-1/2 z-30 px-4 py-1.5 rounded-full bg-black/75 border border-white/15 text-white text-xs sm:text-sm font-semibold backdrop-blur-md"></div>
+
+          <!-- Trạng thái đang tải -->
+          <div id="player-loading" class="hidden absolute inset-0 bg-black/80 flex flex-col items-center justify-center gap-3 z-20">
+            <div class="w-10 h-10 border-4 border-[#e50914] border-t-transparent rounded-full animate-spin"></div>
+            <p id="player-loading-text" class="text-sm text-gray-300 font-medium">Đang tải luồng phát...</p>
+          </div>
+
+          <!-- Thông báo khi phim TVMaze chưa có luồng trực tiếp -->
+          <div id="player-no-stream" class="hidden absolute inset-0 bg-[#0a0c12]/95 flex flex-col items-center justify-center p-6 text-center z-20">
+            <div class="w-14 h-14 rounded-2xl bg-blue-500/15 border border-blue-500/30 flex items-center justify-center mb-3">
+              <i data-lucide="film" class="w-7 h-7 text-blue-400"></i>
+            </div>
+            <h3 class="text-lg font-bold text-white mb-1">Phim thuộc danh mục Vũ trụ (TVMaze)</h3>
+            <p class="text-sm text-gray-400 max-w-md mb-5">
+              Bạn có thể xem Trailer trên YouTube hoặc thêm phiên bản phát cá nhân (Vietsub / Thuyết minh / Lồng tiếng + link phụ đề) ở bảng bên dưới để lưu và xem ngay.
+            </p>
+            <div class="flex flex-wrap items-center justify-center gap-3">
+              <a id="player-trailer-link" href="#" target="_blank" rel="noopener noreferrer" class="px-4 py-2.5 rounded-xl bg-[#e50914] hover:bg-red-700 text-white text-sm font-semibold flex items-center gap-2 transition">
+                <i data-lucide="youtube" class="w-4 h-4"></i> Xem Trailer YouTube
+              </a>
+              <button onclick="switchPlayerPanel('versions')" class="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold flex items-center gap-2 transition">
+                <i data-lucide="plus-circle" class="w-4 h-4"></i> Gắn phiên bản phát cá nhân
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- THANH ĐIỀU KHIỂN NHANH & CHUYỂN PHIÊN BẢN / TRACK -->
+        <div class="px-4 sm:px-6 py-3.5 bg-[#121622] border-t border-white/10 space-y-3">
+          <!-- Hàng 1: Phiên bản phát (Vietsub / Thuyết minh / Lồng tiếng) & HLS Tracks -->
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div id="version-switcher" class="flex flex-wrap items-center gap-1.5"></div>
+
+            <!-- HLS Multi-Audio & Embedded Subtitles -->
+            <div class="flex flex-wrap items-center gap-2">
+              <div id="hls-audio-wrap" class="hidden flex items-center gap-1.5 bg-white/5 border border-white/10 rounded-lg px-2.5 py-1">
+                <i data-lucide="volume-2" class="w-3.5 h-3.5 text-blue-400"></i>
+                <select id="hls-audio-select" onchange="switchHlsAudioTrack(this.value)" class="bg-transparent text-xs text-white outline-none"></select>
+              </div>
+              <div id="hls-sub-wrap" class="hidden flex items-center gap-1.5 bg-white/5 border border-white/10 rounded-lg px-2.5 py-1">
+                <i data-lucide="subtitles" class="w-3.5 h-3.5 text-emerald-400"></i>
+                <select id="hls-sub-select" onchange="switchHlsSubTrack(this.value)" class="bg-transparent text-xs text-white outline-none"></select>
+              </div>
+            </div>
+          </div>
+
+          <!-- Hàng 2: Điều khiển tua, tốc độ, bật/tắt phụ đề, toàn màn hình -->
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/5">
+            <div class="flex flex-wrap items-center gap-2">
+              <button onclick="seekVideo(-10)" class="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-xs font-medium text-gray-200 flex items-center gap-1 transition" title="Phím ←">
+                <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> -10s
+              </button>
+              <button onclick="seekVideo(10)" class="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-xs font-medium text-gray-200 flex items-center gap-1 transition" title="Phím →">
+                +10s <i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i>
+              </button>
+
+              <div class="flex items-center gap-1.5 bg-white/5 rounded-lg px-2.5 py-1 border border-white/10">
+                <span class="text-xs text-gray-400">Tốc độ:</span>
+                <select id="playback-speed" onchange="changePlaybackSpeed(this.value)" class="bg-transparent text-xs font-semibold text-white outline-none cursor-pointer">
+                  <option value="0.75" class="bg-[#121622]">0.75x</option>
+                  <option value="1" selected class="bg-[#121622]">1.0x</option>
+                  <option value="1.25" class="bg-[#121622]">1.25x</option>
+                  <option value="1.5" class="bg-[#121622]">1.5x</option>
+                  <option value="2" class="bg-[#121622]">2.0x</option>
+                </select>
+              </div>
+
+              <button id="toggle-sub-btn" onclick="toggleSubtitles()" class="px-3 py-1.5 rounded-lg bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 text-xs font-semibold flex items-center gap-1.5 transition" title="Phím C">
+                <i data-lucide="subtitles" class="w-3.5 h-3.5"></i> <span id="toggle-sub-label">Phụ đề: BẬT</span>
+              </button>
+
+              <button onclick="toggleStageFullscreen()" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-xs font-medium text-gray-200 flex items-center gap-1.5 transition" title="Phím F (Giữ nguyên phụ đề)">
+                <i data-lucide="maximize" class="w-3.5 h-3.5"></i> Toàn màn hình
+              </button>
+            </div>
+
+            <!-- Tab chuyển đổi các bảng chức năng bên dưới trình phát -->
+            <div class="flex items-center gap-1 bg-black/30 p-1 rounded-xl border border-white/10">
+              <button data-panel="info" onclick="switchPlayerPanel('info')" class="player-panel-btn px-3 py-1 rounded-lg text-xs font-semibold transition">Thông tin & Dịch AI</button>
+              <button data-panel="subtitles" onclick="switchPlayerPanel('subtitles')" class="player-panel-btn px-3 py-1 rounded-lg text-xs font-semibold transition">Phụ đề & Vietsub AI</button>
+              <button data-panel="versions" onclick="switchPlayerPanel('versions')" class="player-panel-btn px-3 py-1 rounded-lg text-xs font-semibold transition">Quản lý phiên bản</button>
+            </div>
+          </div>
+
+          <!-- ==================== PANEL 1: THÔNG TIN & DỊCH MÔ TẢ AI ==================== -->
+          <div id="panel-info" class="player-panel pt-3 border-t border-white/10 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div id="player-meta" class="flex flex-wrap items-center gap-2 text-xs text-gray-400"></div>
+              <div class="flex flex-wrap items-center gap-2">
+                <label class="flex items-center gap-1.5 text-xs text-gray-300 cursor-pointer bg-white/5 px-2.5 py-1.5 rounded-lg border border-white/10">
+                  <input id="auto-translate-desc-toggle" type="checkbox" onchange="toggleAutoTranslateDesc(this.checked)" class="accent-[#e50914]" />
+                  Tự động dịch mô tả
+                </label>
+                <button id="translate-desc-btn" onclick="translateCurrentMovieDescription(true)" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-1.5 transition">
+                  <i data-lucide="languages" class="w-3.5 h-3.5"></i> Dịch sang tiếng Việt
+                </button>
+              </div>
+            </div>
+            <p id="player-desc" class="text-sm text-gray-200 leading-relaxed bg-black/25 p-3.5 rounded-xl border border-white/5"></p>
+            <p class="text-[11px] text-gray-500">
+              Phím tắt: <kbd class="px-1.5 py-0.5 bg-white/10 rounded text-gray-300">Space</kbd> Phát/Dừng •
+              <kbd class="px-1.5 py-0.5 bg-white/10 rounded text-gray-300">←/→</kbd> Tua 10s •
+              <kbd class="px-1.5 py-0.5 bg-white/10 rounded text-gray-300">↑/↓</kbd> Âm lượng •
+              <kbd class="px-1.5 py-0.5 bg-white/10 rounded text-gray-300">F</kbd> Toàn màn hình •
+              <kbd class="px-1.5 py-0.5 bg-white/10 rounded text-gray-300">C</kbd> Bật/Tắt phụ đề •
+              <kbd class="px-1.5 py-0.5 bg-white/10 rounded text-gray-300">[ / ]</kbd> Trễ phụ đề ±0.5s
+            </p>
+          </div>
+
+          <!-- ==================== PANEL 2: PHỤ ĐỀ CHUYÊN SÂU & DỊCH AI ==================== -->
+          <div id="panel-subtitles" class="player-panel hidden pt-3 border-t border-white/10 space-y-4">
+            <!-- Nạp phụ đề 3 cách -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
+              <!-- Cách 1: Chọn file từ máy -->
+              <label class="flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-dashed border-white/20 cursor-pointer text-xs font-semibold text-gray-200 transition">
+                <i data-lucide="upload" class="w-4 h-4 text-blue-400"></i>
+                <span>Nạp file .SRT / .VTT từ máy</span>
+                <input type="file" accept=".srt,.vtt,text/plain" class="hidden" onchange="handleLocalSubtitleUpload(event)" />
+              </label>
+
+              <!-- Cách 2: Dán URL phụ đề -->
+              <div class="flex gap-1.5">
+                <input id="sub-url-input" type="url" placeholder="Dán URL file .srt / .vtt..." class="flex-1 bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-blue-500" />
+                <button onclick="loadSubtitleFromUrlInput()" class="px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shrink-0">Tải</button>
+              </div>
+
+              <!-- Cách 3: Chọn phụ đề gắn sẵn theo phim -->
+              <div class="flex items-center gap-2">
+                <select id="attached-sub-select" onchange="selectAttachedSubtitle(this.value)" class="flex-1 bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none">
+                  <option value="">-- Phụ đề gắn sẵn (0) --</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Dịch AI toàn bộ phụ đề -->
+            <div class="p-3.5 rounded-xl bg-gradient-to-r from-blue-950/60 to-purple-950/40 border border-blue-500/25 space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <i data-lucide="sparkles" class="w-4 h-4 text-amber-400"></i>
+                  <span class="text-xs sm:text-sm font-bold text-white">Dịch tự động toàn bộ phụ đề sang Tiếng Việt (Gemini AI)</span>
+                  <span id="sub-count-badge" class="text-[11px] px-2 py-0.5 rounded-full bg-white/10 text-gray-300">0 câu</span>
+                </div>
+                <div class="flex items-center gap-2">
+                  <button id="ai-translate-sub-btn" onclick="startAiSubtitleTranslation()" class="px-3.5 py-1.5 rounded-lg bg-[#e50914] hover:bg-red-700 text-white text-xs font-bold flex items-center gap-1.5 transition">
+                    <i data-lucide="languages" class="w-3.5 h-3.5"></i> Dịch sang Tiếng Việt (AI)
+                  </button>
+                  <button id="ai-stop-sub-btn" onclick="stopAiSubtitleTranslation()" class="hidden px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition">
+                    Dừng / Hủy
+                  </button>
+                </div>
+              </div>
+
+              <!-- Thanh tiến trình dịch -->
+              <div id="ai-sub-progress-wrap" class="hidden space-y-1">
+                <div class="flex items-center justify-between text-[11px] text-blue-200">
+                  <span id="ai-sub-progress-text">Đang dịch 0/0 câu...</span>
+                  <span id="ai-sub-progress-pct">0%</span>
+                </div>
+                <div class="w-full h-2 bg-black/50 rounded-full overflow-hidden">
+                  <div id="ai-sub-progress-bar" class="h-full bg-gradient-to-r from-blue-500 to-emerald-400 transition-all duration-300" style="width: 0%"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Đồng bộ độ trễ (Delay) & Tùy chỉnh hiển thị -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+              <!-- Chỉnh Delay -->
+              <div class="p-3 rounded-xl bg-white/[0.03] border border-white/10 space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold text-gray-200">Đồng bộ độ trễ (Delay)</span>
+                  <span id="sub-delay-badge" class="text-xs font-mono text-amber-400">0.0s</span>
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <button onclick="adjustSubDelay(-0.5)" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold">-0.5s</button>
+                  <button onclick="adjustSubDelay(-0.1)" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold">-0.1s</button>
+                  <button onclick="setSubDelay(0)" class="px-2.5 py-1 rounded-lg bg-blue-600/30 hover:bg-blue-600/50 text-blue-200 text-xs font-semibold">Reset 0s</button>
+                  <button onclick="adjustSubDelay(0.1)" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold">+0.1s</button>
+                  <button onclick="adjustSubDelay(0.5)" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold">+0.5s</button>
+                  <input id="sub-delay-input" type="number" step="0.1" value="0" onchange="setSubDelay(parseFloat(this.value) || 0)" class="w-16 bg-black/40 border border-white/10 rounded-lg px-2 py-1 text-xs text-white text-center outline-none" />
+                </div>
+              </div>
+
+              <!-- Chế độ hiển thị & Xuất file -->
+              <div class="p-3 rounded-xl bg-white/[0.03] border border-white/10 space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-bold text-gray-200">Chế độ & Xuất phụ đề</span>
+                  <div class="flex items-center gap-1.5">
+                    <button onclick="exportSubtitles('srt')" class="px-2.5 py-1 rounded-lg bg-emerald-600/25 hover:bg-emerald-600/40 text-emerald-300 text-[11px] font-semibold">Tải .SRT</button>
+                    <button onclick="exportSubtitles('vtt')" class="px-2.5 py-1 rounded-lg bg-blue-600/25 hover:bg-blue-600/40 text-blue-300 text-[11px] font-semibold">Tải .VTT</button>
+                  </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <select id="sub-mode-select" onchange="updateSubStyle('mode', this.value)" class="bg-black/40 border border-white/10 rounded-lg px-2.5 py-1 text-xs text-white outline-none">
+                    <option value="bilingual" class="bg-[#121622]">Song ngữ (Việt + Gốc)</option>
+                    <option value="vi" class="bg-[#121622]">Chỉ tiếng Việt</option>
+                    <option value="orig" class="bg-[#121622]">Chỉ bản gốc</option>
+                  </select>
+
+                  <label class="flex items-center gap-1 text-[11px] text-gray-300">
+                    Cỡ chữ
+                    <input type="range" min="14" max="42" value="22" oninput="updateSubStyle('fontSize', this.value)" class="w-16 accent-[#e50914]" />
+                  </label>
+                  <label class="flex items-center gap-1 text-[11px] text-gray-300">
+                    Nền mờ
+                    <input type="range" min="0" max="100" value="65" oninput="updateSubStyle('bgOpacity', this.value)" class="w-14 accent-blue-500" />
+                  </label>
+                  <label class="flex items-center gap-1 text-[11px] text-gray-300">
+                    Vị trí
+                    <input type="range" min="4" max="30" value="10" oninput="updateSubStyle('bottomPct', this.value)" class="w-14 accent-emerald-500" />
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ==================== PANEL 3: QUẢN LÝ PHIÊN BẢN PHÁT CÁ NHÂN ==================== -->
+          <div id="panel-versions" class="player-panel hidden pt-3 border-t border-white/10 space-y-3">
+            <h4 class="text-xs font-bold text-white uppercase tracking-wider">Thêm phiên bản phát mới cho phim này (Lưu bền vững)</h4>
+            <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+              <select id="attach-ver-type" class="bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none">
+                <option value="Vietsub" class="bg-[#121622]">Vietsub</option>
+                <option value="Thuyết minh" class="bg-[#121622]">Thuyết minh</option>
+                <option value="Lồng tiếng" class="bg-[#121622]">Lồng tiếng</option>
+                <option value="Bản gốc" class="bg-[#121622]">Bản gốc (RAW)</option>
+              </select>
+              <input id="attach-ver-url" type="url" placeholder="Link video (.m3u8 / .mp4) *" class="sm:col-span-2 bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-blue-500" />
+              <input id="attach-ver-sub" type="url" placeholder="Link phụ đề .srt/.vtt (tùy chọn)" class="bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-blue-500" />
+            </div>
+            <div class="flex items-center justify-between">
+              <button onclick="addCustomVersionToCurrent()" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition">
+                + Lưu phiên bản & Phát ngay
+              </button>
+              <span class="text-[11px] text-gray-500">Hỗ trợ nhiều phiên bản cho cùng 1 phim TVMaze hoặc Archive</span>
+            </div>
+            <div id="custom-versions-list" class="space-y-1.5"></div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL PHÁT NHANH URL / FILE CỤC BỘ + PHỤ ĐỀ ==================== -->
+  <div id="quick-play-modal" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-lg bg-[#121622] border border-white/10 rounded-2xl p-6 shadow-2xl space-y-5">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-white flex items-center gap-2">
+          <i data-lucide="play-circle" class="w-5 h-5 text-[#e50914]"></i> Phát nhanh URL / File máy tính
+        </h3>
+        <button onclick="closeQuickPlayModal()" class="text-gray-400 hover:text-white">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="space-y-3">
+        <label class="block text-xs font-medium text-gray-300">Dán đường dẫn phát trực tiếp (.m3u8, .mp4, .webm)</label>
+        <input id="quick-url-input" type="url" placeholder="https://example.com/movie.m3u8" class="w-full bg-black/40 border border-white/10 focus:border-[#e50914] rounded-xl px-4 py-2.5 text-sm text-white outline-none" />
+        <input id="quick-sub-url-input" type="url" placeholder="Link phụ đề .srt / .vtt (tùy chọn)" class="w-full bg-black/40 border border-white/10 focus:border-blue-500 rounded-xl px-4 py-2.5 text-sm text-white outline-none" />
+        <input id="quick-title-input" type="text" placeholder="Tên phim (tùy chọn)" class="w-full bg-black/40 border border-white/10 focus:border-blue-500 rounded-xl px-4 py-2.5 text-sm text-white outline-none" />
+        <button onclick="playQuickUrl()" class="w-full py-2.5 rounded-xl bg-[#e50914] hover:bg-red-700 text-white font-semibold text-sm transition">
+          Phát ngay lập tức
+        </button>
+      </div>
+
+      <div class="relative flex items-center py-1">
+        <div class="flex-grow border-t border-white/10"></div>
+        <span class="flex-shrink mx-3 text-xs text-gray-500">HOẶC MỞ TỪ MÁY TÍNH</span>
+        <div class="flex-grow border-t border-white/10"></div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <label class="flex flex-col items-center justify-center h-24 border-2 border-dashed border-white/15 hover:border-blue-500/60 rounded-xl cursor-pointer bg-white/[0.02] hover:bg-white/[0.04] transition px-2 text-center">
+          <i data-lucide="film" class="w-5 h-5 text-blue-400 mb-1"></i>
+          <span id="quick-local-video-label" class="text-xs text-gray-300 truncate max-w-full">1. Chọn file video</span>
+          <input id="quick-local-video" type="file" accept="video/*" class="hidden" onchange="onQuickLocalFileSelected('video', this)" />
+        </label>
+        <label class="flex flex-col items-center justify-center h-24 border-2 border-dashed border-white/15 hover:border-emerald-500/60 rounded-xl cursor-pointer bg-white/[0.02] hover:bg-white/[0.04] transition px-2 text-center">
+          <i data-lucide="subtitles" class="w-5 h-5 text-emerald-400 mb-1"></i>
+          <span id="quick-local-sub-label" class="text-xs text-gray-300 truncate max-w-full">2. Chọn phụ đề (.srt/.vtt)</span>
+          <input id="quick-local-sub" type="file" accept=".srt,.vtt,text/plain" class="hidden" onchange="onQuickLocalFileSelected('sub', this)" />
+        </label>
+      </div>
+      <button onclick="playQuickLocalBundle()" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm transition">
+        Phát file cục bộ đã chọn
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== TOAST THÔNG BÁO ==================== -->
+  <div id="toast-container" class="fixed top-20 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- ==================== LOGIC ỨNG DỤNG (JAVASCRIPT) ==================== -->
+  <script>
+    /**
+     * ============================================================================
+     * 1. PHỤ ĐỀ MẪU TIẾNG ANH CHO SUPERMAN (1941) ĐỂ TEST NGAY DỊCH AI & SYNC
+     * ============================================================================
+     */
+    const SAMPLE_SUPERMAN_1941_SRT = `1
+00:00:05,000 --> 00:00:09,500
+Faster than a speeding bullet! More powerful than a locomotive!
+
+2
+00:00:09,800 --> 00:00:14,500
+Able to leap tall buildings in a single bound!
+
+3
+00:00:15,000 --> 00:00:19,500
+Look! Up in the sky! It's a bird! It's a plane! It's Superman!
+
+4
+00:00:21,000 --> 00:00:27,000
+In the endless reaches of the universe, there once existed a planet known as Krypton.
+
+5
+00:00:27,500 --> 00:00:34,000
+A planet that burned like a green star in the distant heavens, populated by a race of supermen.
+
+6
+00:00:35,000 --> 00:00:41,500
+Doomed to destruction, Krypton's foremost scientist placed his infant son in a rocket ship toward Earth.
+
+7
+00:00:42,500 --> 00:00:49,000
+When the child grew to manhood, he discovered he possessed powers far beyond those of mortal men.
+
+8
+00:00:50,000 --> 00:00:57,000
+Disguised as Clark Kent, mild-mannered reporter for the Daily Planet, he fights a never-ending battle for truth and justice!
+
+9
+00:01:02,000 --> 00:01:08,000
+Meanwhile, in his secret mountain laboratory, the Mad Scientist prepares his deadly electrothanasia ray.
+
+10
+00:01:09,000 --> 00:01:15,000
+"Tonight at midnight, I shall strike the Daily Planet building and bring Metropolis to its knees!"`;
+
+    /**
+     * ============================================================================
+     * 2. DỮ LIỆU 8 PHIM SIÊU ANH HÙNG PUBLIC DOMAIN (INTERNET ARCHIVE)
+     * ============================================================================
+     */
+    const FALLBACK_ARCHIVE_MOVIES = [
+      {
+        id: 'archive_superman_1941',
+        identifier: 'superman_1941',
+        title: 'Superman (1941) — The Mad Scientist',
+        year: '1941',
+        universe: 'DC',
+        sourceType: 'archive',
+        playable: true,
+        rating: '8.1',
+        poster: 'https://archive.org/services/img/superman_1941',
+        description: 'The first classic Fleischer Studios animated Superman short (Oscar nominee). A mad scientist threatens to destroy Metropolis with his deadly electrothanasia ray.',
+        versions: [
+          {
+            label: 'Bản gốc (Archive HD)',
+            type: 'Bản gốc',
+            url: 'https://archive.org/download/superman_1941/superman_1941_512kb.mp4',
+            subtitles: [
+              { lang: 'en', label: 'Tiếng Anh (Mẫu test dịch AI)', inlineContent: SAMPLE_SUPERMAN_1941_SRT }
+            ]
+          }
+        ]
+      },
+      {
+        id: 'archive_superman_mechanical_monsters',
+        identifier: 'superman_the_mechanical_monsters',
+        title: 'Superman: The Mechanical Monsters (1941)',
+        year: '1941',
+        universe: 'DC',
+        sourceType: 'archive',
+        playable: true,
+        rating: '8.0',
+        poster: 'https://archive.org/services/img/superman_the_mechanical_monsters',
+        description: 'Lois Lane is in danger when an army of giant flying robots robs banks and jewel exhibitions across Metropolis.',
+        versions: [
+          { label: 'Bản gốc (Archive)', type: 'Bản gốc', url: 'https://archive.org/download/superman_the_mechanical_monsters/superman_the_mechanical_monsters_512kb.mp4', subtitles: [] }
+        ]
+      },
+      {
+        id: 'archive_superman_billion_dollar',
+        identifier: 'superman_billion_dollar_limited',
+        title: 'Superman: Billion Dollar Limited (1942)',
+        year: '1942',
+        universe: 'DC',
+        sourceType: 'archive',
+        playable: true,
+        rating: '7.9',
+        poster: 'https://archive.org/services/img/superman_billion_dollar_limited',
+        description: 'A gang of ruthless robbers hijacks a special armored train carrying a billion dollars in gold bullion. Superman races against time to stop the disaster.',
+        versions: [
+          { label: 'Bản gốc (Archive)', type: 'Bản gốc', url: 'https://archive.org/download/superman_billion_dollar_limited/superman_billion_dollar_limited_512kb.mp4', subtitles: [] }
+        ]
+      },
+      {
+        id: 'archive_superman_arctic_giant',
+        identifier: 'superman_the_arctic_giant',
+        title: 'Superman: The Arctic Giant (1942)',
+        year: '1942',
+        universe: 'DC',
+        sourceType: 'archive',
+        playable: true,
+        rating: '7.8',
+        poster: 'https://archive.org/services/img/superman_the_arctic_giant',
+        description: 'A prehistoric dinosaur frozen in Siberian ice is brought to the Metropolis Museum, where a power failure thaws the giant beast.',
+        versions: [
+          { label: 'Bản gốc (Archive)', type: 'Bản gốc', url: 'https://archive.org/download/superman_the_arctic_giant/superman_the_arctic_giant_512kb.mp4', subtitles: [] }
+        ]
+      },
+      {
+        id: 'archive_superman_mummy_strikes',
+        identifier: 'superman_the_mummy_strikes',
+        title: 'Superman: The Mummy Strikes (1943)',
+        year: '1943',
+        universe: 'DC',
+        sourceType: 'archive',
+        playable: true,
+        rating: '7.6',
+        poster: 'https://archive.org/services/img/superman_the_mummy_strikes',
+        description: 'An ancient Egyptian curse awakens inside the museum. Clark Kent and Lois Lane investigate the mysterious death of Dr. Jordan.',
+        versions: [
+          { label: 'Bản gốc (Archive)', type: 'Bản gốc', url: 'https://archive.org/download/superman_the_mummy_strikes/superman_the_mummy_strikes_512kb.mp4', subtitles: [] }
+        ]
+      },
+      {
+        id: 'archive_captain_marvel_ep1',
+        identifier: 'Adventures_of_Captain_Marvel_Chapter_1',
+        title: 'Adventures of Captain Marvel — Chương 1 (1941)',
+        year: '1941',
+        universe: 'DC',
+        sourceType: 'archive',
+        playable: true,
+        rating: '7.7',
+        poster: 'https://archive.org/services/img/Adventures_of_Captain_Marvel_Chapter_1',
+        description: 'The first live-action superhero film in cinema history! Young Billy Batson receives the power of SHAZAM to guard the Golden Scorpion.',
+        versions: [
+          { label: 'Bản gốc (Archive)', type: 'Bản gốc', url: 'https://archive.org/download/Adventures_of_Captain_Marvel_Chapter_1/Adventures_of_Captain_Marvel_Chapter_1_512kb.mp4', subtitles: [] }
+        ]
+      },
+      {
+        id: 'archive_flash_gordon',
+        identifier: 'FlashGordonConquersTheUniverse1940',
+        title: 'Flash Gordon Conquers the Universe (1940)',
+        year: '1940',
+        universe: 'Cổ điển',
+        sourceType: 'archive',
+        playable: true,
+        rating: '7.5',
+        poster: 'https://archive.org/services/img/FlashGordonConquersTheUniverse1940',
+        description: 'Flash Gordon, Dr. Zarkov, and Dale Arden rocket to the planet Mongo to stop Emperor Ming from unleashing the Purple Death plague.',
+        versions: [
+          { label: 'Bản gốc (Archive)', type: 'Bản gốc', url: 'https://archive.org/download/FlashGordonConquersTheUniverse1940/Flash_Gordon_Conquers_the_Universe_Ep01_512kb.mp4', subtitles: [] }
+        ]
+      },
+      {
+        id: 'archive_green_hornet',
+        identifier: 'TheGreenHornet1940',
+        title: 'The Green Hornet — Ong Bắp Cày Xanh (1940)',
+        year: '1940',
+        universe: 'Cổ điển',
+        sourceType: 'archive',
+        playable: true,
+        rating: '7.4',
+        poster: 'https://archive.org/services/img/TheGreenHornet1940',
+        description: 'Newspaper publisher Britt Reid dons a mask as the Green Hornet alongside his loyal aide Kato to dismantle a criminal syndicate.',
+        versions: [
+          { label: 'Bản gốc (Archive)', type: 'Bản gốc', url: 'https://archive.org/download/TheGreenHornet1940/The_Green_Hornet_Ep01_512kb.mp4', subtitles: [] }
+        ]
+      }
+    ];
+
+    /**
+     * ============================================================================
+     * 3. TRẠNG THÁI ỨNG DỤNG & LƯU TRỮ LOCALSTORAGE
+     * ============================================================================
+     */
+    const STORAGE_KEYS = {
+      FAVORITES: 'herostream_favorites_v2',
+      PROGRESS: 'herostream_progress_v2',
+      CUSTOM_SOURCES: 'herostream_custom_sources_v2',
+      CUSTOM_VERSIONS: 'herostream_custom_versions_v2',
+      DESC_CACHE: 'herostream_desc_vi_cache_v2',
+      AUTO_SYNC: 'herostream_auto_sync_v2',
+      AUTO_TRANS_DESC: 'herostream_auto_trans_desc_v2',
+      LAST_SYNC: 'herostream_last_sync_v2'
+    };
+
+    const AppState = {
+      activeTab: 'home',
+      activeFilter: 'all',
+      searchQuery: '',
+      archiveMovies: [...FALLBACK_ARCHIVE_MOVIES],
+      tvmazeMovies: [],
+      customMovies: [],
+      favorites: JSON.parse(localStorage.getItem(STORAGE_KEYS.FAVORITES) || '[]'),
+      progress: JSON.parse(localStorage.getItem(STORAGE_KEYS.PROGRESS) || '{}'),
+      customSources: JSON.parse(localStorage.getItem(STORAGE_KEYS.CUSTOM_SOURCES) || '[]'),
+      customVersions: JSON.parse(localStorage.getItem(STORAGE_KEYS.CUSTOM_VERSIONS) || '{}'),
+      descViCache: JSON.parse(localStorage.getItem(STORAGE_KEYS.DESC_CACHE) || '{}'),
+      autoSync: JSON.parse(localStorage.getItem(STORAGE_KEYS.AUTO_SYNC) ?? 'true'),
+      autoTranslateDesc: JSON.parse(localStorage.getItem(STORAGE_KEYS.AUTO_TRANS_DESC) ?? 'false'),
+      lastSyncTime: localStorage.getItem(STORAGE_KEYS.LAST_SYNC) || '',
+      isSyncing: false,
+      currentMovie: null,
+      currentVersionIndex: 0,
+      hlsInstance: null,
+
+      // Trạng thái hệ thống phụ đề
+      sub: {
+        enabled: true,
+        cues: [], // [{ id, start, end, text, viText }]
+        delay: 0,
+        mode: 'bilingual', // 'bilingual' | 'vi' | 'orig'
+        fontSize: 22,
+        bgOpacity: 65,
+        bottomPct: 10,
+        isTranslating: false,
+        abortController: null
+      },
+
+      // File chọn ở modal Phát nhanh
+      quickLocal: { videoFile: null, subFile: null }
+    };
+
+    function saveState(key, value) {
+      try {
+        localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value));
+      } catch (e) {
+        console.error('Lỗi lưu localStorage:', e);
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 4. HÀM GỌI GEMINI API (CÓ EXPONENTIAL BACKOFF)
+     * ============================================================================
+     */
+    async function callGeminiAPI(prompt, systemInstruction, signal = null) {
+      const apiKey = ""; // Canvas tự động cung cấp API key khi chạy
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+      const payload = {
+        contents: [{ parts: [{ text: prompt }] }],
+        systemInstruction: { parts: [{ text: systemInstruction }] }
+      };
+
+      const delays = [1000, 2000, 4000, 8000];
+      for (let attempt = 0; attempt <= delays.length; attempt++) {
+        if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+        try {
+          const response = await fetch(apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+            signal
+          });
+          if (!response.ok) {
+            if (response.status === 429 || response.status >= 500) {
+              throw new Error(`HTTP ${response.status}`);
+            }
+            const errBody = await response.text();
+            throw new Error(`API Error ${response.status}: ${errBody}`);
+          }
+          const result = await response.json();
+          const text = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (!text) throw new Error('Phản hồi Gemini trống');
+          return text.trim();
+        } catch (err) {
+          if (err.name === 'AbortError') throw err;
+          if (attempt < delays.length) {
+            await new Promise(r => setTimeout(r, delays[attempt]));
+          } else {
+            throw err;
+          }
+        }
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 5. HỆ THỐNG THÔNG BÁO TOAST & OSD
+     * ============================================================================
+     */
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const colors = {
+        success: 'bg-emerald-600/95 border-emerald-400/40 text-white',
+        error: 'bg-red-600/95 border-red-400/40 text-white',
+        info: 'bg-[#171c2b]/95 border-blue-500/40 text-blue-100'
+      };
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-xl text-sm font-medium flex items-center gap-2 transition-all duration-300 translate-x-4 opacity-0 ${colors[type] || colors.info}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+
+      requestAnimationFrame(() => toast.classList.remove('translate-x-4', 'opacity-0'));
+      setTimeout(() => {
+        toast.classList.add('translate-x-4', 'opacity-0');
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+
+    let osdTimer = null;
+    function showVideoOsd(text) {
+      const osd = document.getElementById('video-osd');
+      if (!osd) return;
+      osd.textContent = text;
+      osd.classList.remove('hidden');
+      clearTimeout(osdTimer);
+      osdTimer = setTimeout(() => osd.classList.add('hidden'), 1400);
+    }
+
+    /**
+     * ============================================================================
+     * 6. BỘ PHÂN TÍCH M3U / JSON ĐA PHIÊN BẢN & ĐỒNG BỘ 3 NGUỒN
+     * ============================================================================
+     */
+    function detectAudioType(rawTitle, explicitType) {
+      if (explicitType) return explicitType;
+      const lower = rawTitle.toLowerCase();
+      if (lower.includes('[thuyết minh]') || lower.includes('thuyet minh')) return 'Thuyết minh';
+      if (lower.includes('[lồng tiếng]') || lower.includes('long tieng')) return 'Lồng tiếng';
+      if (lower.includes('[vietsub]') || lower.includes('vietsub')) return 'Vietsub';
+      if (lower.includes('[raw]') || lower.includes('bản gốc')) return 'Bản gốc';
+      return 'Vietsub';
+    }
+
+    function cleanBaseTitle(rawTitle) {
+      return rawTitle
+        .replace(/\[(vietsub|thuyết minh|thuyet minh|lồng tiếng|long tieng|raw|bản gốc|hd|fhd|4k)\]/gi, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    // Bộ phân tích M3U nâng cao: gộp các phiên bản cùng tên phim & đọc thẻ phụ đề
+    function parseM3U(content, source) {
+      const lines = content.split(/\r?\n/);
+      const groupedMap = new Map();
+      let currentMeta = null;
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i].trim();
+        if (!line) continue;
+
+        if (line.startsWith('#EXTINF:')) {
+          const rawTitle = line.split(',').pop()?.trim() || 'Phim không tên';
+          const logoMatch = line.match(/tvg-logo="([^"]+)"/i);
+          const groupMatch = line.match(/group-title="([^"]+)"/i);
+          const subUrlMatch = line.match(/sub-url="([^"]+)"/i);
+          const vietsubMatch = line.match(/vietsub="([^"]+)"/i);
+          const audioTypeMatch = line.match(/audio-type="([^"]+)"/i);
+
+          const audioType = detectAudioType(rawTitle, audioTypeMatch?.[1]);
+          const baseTitle = cleanBaseTitle(rawTitle) || rawTitle;
+
+          const subtitles = [];
+          if (vietsubMatch?.[1]) subtitles.push({ lang: 'vi', label: 'Vietsub (M3U)', url: vietsubMatch[1] });
+          if (subUrlMatch?.[1]) subtitles.push({ lang: 'auto', label: 'Phụ đề (M3U)', url: subUrlMatch[1] });
+
+          currentMeta = {
+            baseTitle,
+            audioType,
+            poster: logoMatch?.[1] || `https://placehold.co/400x600/171c2b/3b82f6?text=${encodeURIComponent(baseTitle)}`,
+            universe: groupMatch?.[1] || 'Nguồn cá nhân',
+            subtitles
+          };
+        } else if (!line.startsWith('#') && (line.startsWith('http://') || line.startsWith('https://'))) {
+          const meta = currentMeta || {
+            baseTitle: `Phim M3U ${groupedMap.size + 1}`,
+            audioType: 'Bản gốc',
+            poster: 'https://placehold.co/400x600/171c2b/e50914?text=M3U',
+            universe: 'Nguồn cá nhân',
+            subtitles: []
+          };
+
+          const key = meta.baseTitle.toLowerCase();
+          if (!groupedMap.has(key)) {
+            groupedMap.set(key, {
+              id: `m3u_${source.id}_${groupedMap.size}`,
+              title: meta.baseTitle,
+              year: 'M3U',
+              universe: meta.universe,
+              sourceType: 'custom',
+              sourceName: source.name,
+              playable: true,
+              rating: '8.8',
+              poster: meta.poster,
+              description: `Phim đa phiên bản đồng bộ từ danh sách M3U: ${source.name}`,
+              versions: []
+            });
+          }
+
+          const movieObj = groupedMap.get(key);
+          movieObj.versions.push({
+            label: meta.audioType,
+            type: meta.audioType,
+            url: line,
+            subtitles: meta.subtitles
+          });
+          currentMeta = null;
+        }
+      }
+
+      return Array.from(groupedMap.values());
+    }
+
+    // Bộ phân tích JSON nâng cao: hỗ trợ mảng versions và subtitles
+    function parseJsonFeed(text, source) {
+      const json = JSON.parse(text);
+      const items = Array.isArray(json) ? json : (json.movies || json.items || []);
+
+      return items.map((item, idx) => {
+        let versions = [];
+        if (Array.isArray(item.versions) && item.versions.length > 0) {
+          versions = item.versions.map(v => ({
+            label: v.label || v.type || 'Phát ngay',
+            type: v.type || 'Vietsub',
+            url: v.url || v.streamUrl || '',
+            subtitles: Array.isArray(v.subtitles) ? v.subtitles : []
+          })).filter(v => v.url);
+        } else if (item.url || item.streamUrl) {
+          versions = [{
+            label: item.type || 'Bản chính',
+            type: item.type || 'Vietsub',
+            url: item.url || item.streamUrl,
+            subtitles: Array.isArray(item.subtitles) ? item.subtitles : (item.subUrl ? [{ lang: 'vi', label: 'Vietsub', url: item.subUrl }] : [])
+          }];
+        }
+
+        return {
+          id: `json_${source.id}_${idx}`,
+          title: item.title || item.name || `Phim #${idx + 1}`,
+          year: item.year || 'JSON',
+          universe: item.universe || 'Nguồn cá nhân',
+          sourceType: 'custom',
+          sourceName: source.name,
+          playable: versions.length > 0,
+          rating: item.rating || '9.0',
+          poster: item.poster || item.logo || `https://placehold.co/400x600/171c2b/3b82f6?text=${encodeURIComponent(item.title || 'Hero')}`,
+          description: item.description || `Phát từ nguồn JSON cá nhân: ${source.name}`,
+          versions
+        };
+      }).filter(m => m.versions.length > 0);
+    }
+
+    // Nguồn 1: Internet Archive API
+    async function fetchArchiveMovies() {
+      const query = encodeURIComponent('(superman OR "captain marvel" OR "flash gordon" OR "green hornet" OR "batman 1943") AND mediatype:(movies)');
+      const url = `https://archive.org/advancedsearch.php?q=${query}&fl[]=identifier,title,description,year,downloads&sort[]=downloads+desc&rows=18&page=1&output=json`;
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error('Archive API lỗi');
+        const data = await res.json();
+        const docs = data?.response?.docs || [];
+        const existingIds = new Set(FALLBACK_ARCHIVE_MOVIES.map(m => m.identifier));
+
+        const fetched = docs
+          .filter(doc => doc.identifier && doc.title && !existingIds.has(doc.identifier))
+          .slice(0, 12)
+          .map(doc => {
+            const titleStr = Array.isArray(doc.title) ? doc.title[0] : doc.title;
+            const descStr = Array.isArray(doc.description) ? doc.description[0] : (doc.description || 'Classic public domain superhero film from Internet Archive.');
+            const lower = titleStr.toLowerCase();
+            let universe = 'Cổ điển';
+            if (lower.includes('superman') || lower.includes('batman') || lower.includes('captain marvel')) universe = 'DC';
+
+            return {
+              id: `archive_${doc.identifier}`,
+              identifier: doc.identifier,
+              title: titleStr,
+              year: doc.year || 'Cổ điển',
+              universe,
+              sourceType: 'archive',
+              playable: true,
+              rating: '7.5',
+              poster: `https://archive.org/services/img/${doc.identifier}`,
+              description: stripHtml(descStr).slice(0, 280),
+              versions: [] // Tự động tải từ metadata khi mở phim
+            };
+          });
+
+        AppState.archiveMovies = [...FALLBACK_ARCHIVE_MOVIES, ...fetched];
+        return AppState.archiveMovies.length;
+      } catch (err) {
+        AppState.archiveMovies = [...FALLBACK_ARCHIVE_MOVIES];
+        return AppState.archiveMovies.length;
+      }
+    }
+
+    // Nguồn 2: TVMaze API
+    async function fetchTVMazeMovies() {
+      const keywords = [
+        { q: 'batman', universe: 'DC' },
+        { q: 'superman', universe: 'DC' },
+        { q: 'avengers', universe: 'Marvel' },
+        { q: 'spider-man', universe: 'Marvel' },
+        { q: 'daredevil', universe: 'Marvel' },
+        { q: 'the flash', universe: 'DC' },
+        { q: 'invincible', universe: 'Khác' },
+        { q: 'the boys', universe: 'Khác' }
+      ];
+
+      try {
+        const requests = keywords.map(item =>
+          fetch(`https://api.tvmaze.com/search/shows?q=${encodeURIComponent(item.q)}`)
+            .then(r => r.ok ? r.json() : [])
+            .then(list => list.slice(0, 3).map(entry => ({ show: entry.show, universe: item.universe })))
+            .catch(() => [])
+        );
+        const results = (await Promise.all(requests)).flat();
+        const uniqueMap = new Map();
+
+        results.forEach(({ show, universe }) => {
+          if (!show || !show.id || uniqueMap.has(show.id)) return;
+          const id = `tvmaze_${show.id}`;
+          uniqueMap.set(show.id, {
+            id,
+            title: show.name,
+            year: show.premiered ? show.premiered.slice(0, 4) : 'N/A',
+            universe,
+            sourceType: 'tvmaze',
+            playable: false,
+            rating: show.rating?.average ? show.rating.average.toFixed(1) : '8.0',
+            status: translateStatus(show.status),
+            poster: show.image?.original || show.image?.medium || `https://placehold.co/400x600/171c2b/e50914?text=${encodeURIComponent(show.name)}`,
+            description: stripHtml(show.summary || 'Superhero television series synced from TVMaze.'),
+            versions: []
+          });
+        });
+
+        AppState.tvmazeMovies = Array.from(uniqueMap.values());
+        return AppState.tvmazeMovies.length;
+      } catch (err) {
+        return 0;
+      }
+    }
+
+    // Nguồn 3: Nguồn M3U / JSON cá nhân (hỗ trợ cả URL và nội dung nạp mẫu trực tiếp)
+    async function fetchCustomSources() {
+      const allCustom = [];
+      for (const source of AppState.customSources) {
+        try {
+          let text = '';
+          if (source.inlineContent) {
+            text = source.inlineContent;
+          } else {
+            const res = await fetch(source.url);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            text = await res.text();
+          }
+
+          const parsed = (source.type === 'json' || text.trim().startsWith('[') || text.trim().startsWith('{'))
+            ? parseJsonFeed(text, source)
+            : parseM3U(text, source);
+
+          source.lastCount = parsed.length;
+          source.lastSync = new Date().toLocaleTimeString('vi-VN');
+          source.status = 'ok';
+          allCustom.push(...parsed);
+        } catch (err) {
+          source.status = 'error';
+          source.lastCount = 0;
+        }
+      }
+      saveState(STORAGE_KEYS.CUSTOM_SOURCES, AppState.customSources);
+      AppState.customMovies = allCustom;
+      return allCustom.length;
+    }
+
+    async function syncAllSources(manual = false) {
+      if (AppState.isSyncing) return;
+      AppState.isSyncing = true;
+      const syncIcon = document.getElementById('sync-icon');
+      if (syncIcon) syncIcon.classList.add('animate-spin-sync');
+      if (manual) showToast('Đang đồng bộ tất cả nguồn phim...', 'info');
+
+      const [aCount, tCount, cCount] = await Promise.all([
+        fetchArchiveMovies(),
+        fetchTVMazeMovies(),
+        fetchCustomSources()
+      ]);
+
+      const now = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      AppState.lastSyncTime = now;
+      saveState(STORAGE_KEYS.LAST_SYNC, now);
+      AppState.isSyncing = false;
+      if (syncIcon) syncIcon.classList.remove('animate-spin-sync');
+
+      renderApp();
+      if (manual) showToast(`Đã đồng bộ ${aCount + tCount + cCount} phim thành công!`, 'success');
+    }
+
+    /**
+     * ============================================================================
+     * 7. HỢP NHẤT PHIM & PHIÊN BẢN CÁ NHÂN
+     * ============================================================================
+     */
+    function getAllMovies() {
+      return [...AppState.customMovies, ...AppState.archiveMovies, ...AppState.tvmazeMovies].map(m => {
+        const extraVersions = AppState.customVersions[m.id] || [];
+        const combinedVersions = [...extraVersions, ...(m.versions || [])];
+        return {
+          ...m,
+          versions: combinedVersions,
+          playable: m.playable || combinedVersions.length > 0
+        };
+      });
+    }
+
+    function getFilteredMovies(list) {
+      let result = list;
+      if (AppState.activeFilter === 'playable') result = result.filter(m => m.playable);
+      else if (AppState.activeFilter === 'DC') result = result.filter(m => m.universe === 'DC');
+      else if (AppState.activeFilter === 'Marvel') result = result.filter(m => m.universe === 'Marvel');
+      else if (AppState.activeFilter === 'classic') result = result.filter(m => m.sourceType === 'archive');
+      else if (AppState.activeFilter === 'custom') result = result.filter(m => m.sourceType === 'custom' || (AppState.customVersions[m.id]?.length > 0));
+
+      if (AppState.searchQuery.trim()) {
+        const q = AppState.searchQuery.toLowerCase().trim();
+        result = result.filter(m =>
+          m.title.toLowerCase().includes(q) ||
+          (m.universe && m.universe.toLowerCase().includes(q)) ||
+          (m.description && m.description.toLowerCase().includes(q))
+        );
+      }
+      return result;
+    }
+
+    function stripHtml(html) {
+      const tmp = document.createElement('div');
+      tmp.innerHTML = html || '';
+      return tmp.textContent || tmp.innerText || '';
+    }
+
+    function translateStatus(status) {
+      const map = { Running: 'Đang phát sóng', Ended: 'Đã kết thúc', 'To Be Determined': 'Chờ công bố' };
+      return map[status] || status || 'Hoàn thành';
+    }
+
+    function formatTime(sec) {
+      if (!sec || isNaN(sec)) return '0:00';
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return `${m}:${s < 10 ? '0' : ''}${s}`;
+    }
+
+    /**
+     * ============================================================================
+     * 8. BỘ PHÂN TÍCH PHỤ ĐỀ (.SRT / .VTT), ĐỒNG BỘ DELAY & XUẤT FILE
+     * ============================================================================
+     */
+    function parseTimeToSeconds(timeStr) {
+      const cleaned = timeStr.trim().replace(',', '.');
+      const parts = cleaned.split(':');
+      if (parts.length === 3) {
+        return parseFloat(parts[0]) * 3600 + parseFloat(parts[1]) * 60 + parseFloat(parts[2]);
+      } else if (parts.length === 2) {
+        return parseFloat(parts[0]) * 60 + parseFloat(parts[1]);
+      }
+      return 0;
+    }
+
+    function formatSecondsToSubTime(sec, format = 'srt') {
+      const safe = Math.max(0, sec);
+      const h = Math.floor(safe / 3600);
+      const m = Math.floor((safe % 3600) / 60);
+      const s = Math.floor(safe % 60);
+      const ms = Math.round((safe - Math.floor(safe)) * 1000);
+      const sep = format === 'srt' ? ',' : '.';
+      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}${sep}${String(ms).padStart(3, '0')}`;
+    }
+
+    function parseSubtitleContent(rawText) {
+      // Xóa UTF-8 BOM & chuẩn hóa xuống dòng
+      const text = rawText.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+      const blocks = text.split(/\n\s*\n/);
+      const cues = [];
+
+      for (const block of blocks) {
+        const lines = block.split('\n').map(l => l.trim()).filter(Boolean);
+        if (!lines.length || lines[0].startsWith('WEBVTT') || lines[0].startsWith('NOTE')) continue;
+
+        let timeLineIdx = lines.findIndex(l => l.includes('-->'));
+        if (timeLineIdx === -1) continue;
+
+        const [startStr, endStrRaw] = lines[timeLineIdx].split('-->');
+        const endStr = endStrRaw.trim().split(/\s+/)[0]; // Bỏ các thuộc tính VTT phía sau nếu có
+        const start = parseTimeToSeconds(startStr);
+        const end = parseTimeToSeconds(endStr);
+        const contentLines = lines.slice(timeLineIdx + 1).join('\n').replace(/<[^>]+>/g, '');
+
+        if (!isNaN(start) && !isNaN(end) && contentLines) {
+          cues.push({
+            id: cues.length,
+            start,
+            end,
+            text: contentLines,
+            viText: ''
+          });
+        }
+      }
+      return cues;
+    }
+
+    function loadSubtitlesFromText(rawText, label = 'Phụ đề') {
+      stopAiSubtitleTranslation();
+      const cues = parseSubtitleContent(rawText);
+      AppState.sub.cues = cues;
+      AppState.sub.enabled = true;
+      updateSubtitleUiState();
+      renderCurrentSubtitleCue();
+      showToast(`Đã nạp ${cues.length} dòng từ "${label}"`, 'success');
+    }
+
+    async function loadSubtitleFromUrl(url, label = 'Phụ đề URL') {
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const text = await res.text();
+        loadSubtitlesFromText(text, label);
+      } catch (err) {
+        showToast('Không thể tải file phụ đề từ URL (Kiểm tra CORS hoặc đường dẫn).', 'error');
+      }
+    }
+
+    function loadSubtitleFromUrlInput() {
+      const url = document.getElementById('sub-url-input').value.trim();
+      if (!url) return showToast('Vui lòng nhập URL file .srt hoặc .vtt', 'error');
+      loadSubtitleFromUrl(url, 'URL phụ đề');
+    }
+
+    function handleLocalSubtitleUpload(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => loadSubtitlesFromText(e.target.result, file.name);
+      reader.readAsText(file, 'UTF-8');
+      event.target.value = '';
+    }
+
+    function selectAttachedSubtitle(idxStr) {
+      if (idxStr === '') return;
+      const version = AppState.currentMovie?.versions?.[AppState.currentVersionIndex];
+      const subObj = version?.subtitles?.[parseInt(idxStr, 10)];
+      if (!subObj) return;
+      if (subObj.inlineContent) {
+        loadSubtitlesFromText(subObj.inlineContent, subObj.label);
+      } else if (subObj.url) {
+        loadSubtitleFromUrl(subObj.url, subObj.label);
+      }
+    }
+
+    function renderCurrentSubtitleCue() {
+      const box = document.getElementById('subtitle-box');
+      const viEl = document.getElementById('subtitle-vi-line');
+      const origEl = document.getElementById('subtitle-orig-line');
+      const overlay = document.getElementById('subtitle-overlay');
+      const video = document.getElementById('cinema-video');
+
+      if (!box || !AppState.sub.enabled || !AppState.sub.cues.length) {
+        box?.classList.add('hidden');
+        return;
+      }
+
+      const currentTime = video.currentTime - AppState.sub.delay;
+      const activeCue = AppState.sub.cues.find(c => currentTime >= c.start && currentTime <= c.end);
+
+      if (!activeCue) {
+        box.classList.add('hidden');
+        return;
+      }
+
+      overlay.style.bottom = `${AppState.sub.bottomPct}%`;
+      box.style.backgroundColor = `rgba(0, 0, 0, ${AppState.sub.bgOpacity / 100})`;
+
+      const fs = AppState.sub.fontSize;
+      const hasVi = Boolean(activeCue.viText);
+
+      if (AppState.sub.mode === 'vi') {
+        viEl.style.fontSize = `${fs}px`;
+        viEl.innerHTML = escapeHtml(hasVi ? activeCue.viText : activeCue.text).replace(/\n/g, '<br>');
+        origEl.innerHTML = '';
+        origEl.classList.add('hidden');
+      } else if (AppState.sub.mode === 'orig') {
+        viEl.style.fontSize = `${fs}px`;
+        viEl.innerHTML = escapeHtml(activeCue.text).replace(/\n/g, '<br>');
+        origEl.innerHTML = '';
+        origEl.classList.add('hidden');
+      } else {
+        // Song ngữ: Tiếng Việt nổi bật phía trên, Tiếng Anh nhỏ hơn phía dưới
+        if (hasVi) {
+          viEl.style.fontSize = `${fs}px`;
+          viEl.innerHTML = escapeHtml(activeCue.viText).replace(/\n/g, '<br>');
+          origEl.style.fontSize = `${Math.max(12, Math.round(fs * 0.72))}px`;
+          origEl.innerHTML = escapeHtml(activeCue.text).replace(/\n/g, '<br>');
+          origEl.classList.remove('hidden');
+        } else {
+          viEl.style.fontSize = `${fs}px`;
+          viEl.innerHTML = escapeHtml(activeCue.text).replace(/\n/g, '<br>');
+          origEl.innerHTML = '';
+          origEl.classList.add('hidden');
+        }
+      }
+
+      box.classList.remove('hidden');
+    }
+
+    function escapeHtml(str) {
+      return (str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function toggleSubtitles() {
+      AppState.sub.enabled = !AppState.sub.enabled;
+      updateSubtitleUiState();
+      renderCurrentSubtitleCue();
+      showVideoOsd(AppState.sub.enabled ? 'Phụ đề: BẬT' : 'Phụ đề: TẮT');
+    }
+
+    function adjustSubDelay(delta) {
+      setSubDelay(Math.round((AppState.sub.delay + delta) * 10) / 10);
+    }
+
+    function setSubDelay(val) {
+      AppState.sub.delay = val;
+      document.getElementById('sub-delay-badge').textContent = `${val >= 0 ? '+' : ''}${val.toFixed(1)}s`;
+      document.getElementById('sub-delay-input').value = val;
+      renderCurrentSubtitleCue();
+      showVideoOsd(`Trễ phụ đề: ${val >= 0 ? '+' : ''}${val.toFixed(1)}s`);
+    }
+
+    function updateSubStyle(prop, value) {
+      AppState.sub[prop] = prop === 'mode' ? value : parseInt(value, 10);
+      renderCurrentSubtitleCue();
+    }
+
+    function updateSubtitleUiState() {
+      const btn = document.getElementById('toggle-sub-btn');
+      const lbl = document.getElementById('toggle-sub-label');
+      const countBadge = document.getElementById('sub-count-badge');
+      if (countBadge) countBadge.textContent = `${AppState.sub.cues.length} câu`;
+      if (lbl) lbl.textContent = AppState.sub.enabled ? 'Phụ đề: BẬT' : 'Phụ đề: TẮT';
+      if (btn) {
+        btn.className = `px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition border ${
+          AppState.sub.enabled
+            ? 'bg-emerald-600/20 border-emerald-500/40 text-emerald-300'
+            : 'bg-white/5 border-white/10 text-gray-400'
+        }`;
+      }
+    }
+
+    function exportSubtitles(format = 'srt') {
+      if (!AppState.sub.cues.length) {
+        return showToast('Chưa có phụ đề nào để xuất file', 'error');
+      }
+      let out = format === 'vtt' ? 'WEBVTT\n\n' : '';
+      AppState.sub.cues.forEach((cue, idx) => {
+        const s = formatSecondsToSubTime(cue.start + AppState.sub.delay, format);
+        const e = formatSecondsToSubTime(cue.end + AppState.sub.delay, format);
+        let text = cue.text;
+        if (AppState.sub.mode === 'vi' && cue.viText) text = cue.viText;
+        else if (AppState.sub.mode === 'bilingual' && cue.viText) text = `${cue.viText}\n${cue.text}`;
+
+        if (format === 'srt') out += `${idx + 1}\n${s} --> ${e}\n${text}\n\n`;
+        else out += `${s} --> ${e}\n${text}\n\n`;
+      });
+
+      const blob = new Blob([out], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const safeName = (AppState.currentMovie?.title || 'herostream_sub').replace(/[^a-zA-Z0-9_-]/g, '_');
+      a.download = `${safeName}_vietsub.${format}`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast(`Đã xuất file phụ đề .${format.toUpperCase()} thành công!`, 'success');
+    }
+
+    /**
+     * ============================================================================
+     * 9. DỊCH TỰ ĐỘNG BẰNG GEMINI API (MÔ TẢ PHIM & PHỤ ĐỀ THEO LÔ)
+     * ============================================================================
+     */
+    function toggleAutoTranslateDesc(checked) {
+      AppState.autoTranslateDesc = checked;
+      saveState(STORAGE_KEYS.AUTO_TRANS_DESC, checked);
+      if (checked && AppState.currentMovie) {
+        translateCurrentMovieDescription(false);
+      }
+    }
+
+    async function translateCurrentMovieDescription(manual = true) {
+      const movie = AppState.currentMovie;
+      if (!movie || !movie.description) return;
+
+      // Kiểm tra cache
+      if (AppState.descViCache[movie.id]) {
+        document.getElementById('player-desc').textContent = AppState.descViCache[movie.id];
+        if (manual) showToast('Đã hiển thị bản dịch tiếng Việt từ bộ nhớ đệm.', 'info');
+        return;
+      }
+
+      const btn = document.getElementById('translate-desc-btn');
+      btn.disabled = true;
+      btn.innerHTML = `<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i> Đang dịch...`;
+      lucide.createIcons();
+
+      try {
+        const translated = await callGeminiAPI(
+          `Dịch đoạn tóm tắt phim siêu anh hùng sau sang tiếng Việt tự nhiên, hấp dẫn chuẩn điện ảnh (chỉ trả về bản dịch, không giải thích thêm):\n\n${movie.description}`,
+          'Bạn là biên dịch viên điện ảnh chuyên nghiệp cho các bộ phim siêu anh hùng DC và Marvel.'
+        );
+        AppState.descViCache[movie.id] = translated;
+        saveState(STORAGE_KEYS.DESC_CACHE, AppState.descViCache);
+        if (AppState.currentMovie?.id === movie.id) {
+          document.getElementById('player-desc').textContent = translated;
+        }
+        showToast('Đã dịch mô tả phim sang tiếng Việt!', 'success');
+      } catch (err) {
+        showToast('Lỗi khi gọi Gemini API dịch mô tả.', 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = `<i data-lucide="languages" class="w-3.5 h-3.5"></i> Dịch sang tiếng Việt`;
+        lucide.createIcons();
+      }
+    }
+
+    // Dịch toàn bộ phụ đề theo lô (~30 câu/lượt) với chỉ mục [0], [1]...
+    async function startAiSubtitleTranslation() {
+      const cues = AppState.sub.cues;
+      if (!cues.length) {
+        return showToast('Vui lòng nạp file phụ đề (.srt/.vtt) trước khi dịch!', 'error');
+      }
+      if (AppState.sub.isTranslating) return;
+
+      AppState.sub.isTranslating = true;
+      AppState.sub.abortController = new AbortController();
+
+      const btn = document.getElementById('ai-translate-sub-btn');
+      const stopBtn = document.getElementById('ai-stop-sub-btn');
+      const progWrap = document.getElementById('ai-sub-progress-wrap');
+      const progText = document.getElementById('ai-sub-progress-text');
+      const progPct = document.getElementById('ai-sub-progress-pct');
+      const progBar = document.getElementById('ai-sub-progress-bar');
+
+      btn.classList.add('hidden');
+      stopBtn.classList.remove('hidden');
+      progWrap.classList.remove('hidden');
+
+      const batchSize = 30;
+      let translatedCount = 0;
+
+      const systemPrompt = `Bạn là chuyên gia dịch phụ đề phim siêu anh hùng sang tiếng Việt tự nhiên, ngắn gọn, đúng ngữ cảnh điện ảnh.
+QUY TẮC BẮT BUỘC:
+1. Đầu vào gồm nhiều dòng có đánh số chỉ mục nghiêm ngặt [0], [1], [2]...
+2. Trả về ĐÚNG định dạng chỉ mục [0] bản dịch, [1] bản dịch... Mỗi câu trên một dòng.
+3. Nếu một câu có ký tự " | " thì giữ nguyên " | " để tách dòng.
+4. Không thêm lời giải thích, không bỏ sót bất kỳ chỉ mục nào.`;
+
+      try {
+        for (let i = 0; i < cues.length; i += batchSize) {
+          if (AppState.sub.abortController.signal.aborted) break;
+
+          const batch = cues.slice(i, i + batchSize);
+          const promptLines = batch.map((c, idx) => `[${idx}] ${c.text.replace(/\n/g, ' | ')}`).join('\n');
+
+          progText.textContent = `Đang dịch lô ${Math.min(i + batch.length, cues.length)}/${cues.length} câu...`;
+
+          const responseText = await callGeminiAPI(promptLines, systemPrompt, AppState.sub.abortController.signal);
+          const lines = responseText.split('\n');
+
+          lines.forEach(line => {
+            const match = line.match(/^\[(\d+)\]\s*(.+)$/);
+            if (match) {
+              const localIdx = parseInt(match[1], 10);
+              if (batch[localIdx]) {
+                batch[localIdx].viText = match[2].replace(/\s*\|\s*/g, '\n').trim();
+              }
+            }
+          });
+
+          translatedCount = Math.min(i + batch.length, cues.length);
+          const pct = Math.round((translatedCount / cues.length) * 100);
+          progText.textContent = `Đã dịch ${translatedCount}/${cues.length} câu (đang cập nhật trực tiếp)...`;
+          progPct.textContent = `${pct}%`;
+          progBar.style.width = `${pct}%`;
+
+          // Cập nhật ngay lên màn hình video để người dùng xem luôn
+          renderCurrentSubtitleCue();
+        }
+
+        if (!AppState.sub.abortController.signal.aborted) {
+          showToast(`Hoàn tất dịch ${cues.length} câu phụ đề sang tiếng Việt!`, 'success');
+        }
+      } catch (err) {
+        if (err.name === 'AbortError') {
+          showToast('Đã dừng dịch phụ đề. Các câu đã dịch vẫn được giữ lại.', 'info');
+        } else {
+          showToast('Có lỗi khi dịch phụ đề AI. Vui lòng thử lại.', 'error');
+        }
+      } finally {
+        AppState.sub.isTranslating = false;
+        AppState.sub.abortController = null;
+        btn.classList.remove('hidden');
+        stopBtn.classList.add('hidden');
+      }
+    }
+
+    function stopAiSubtitleTranslation() {
+      if (AppState.sub.abortController) {
+        AppState.sub.abortController.abort();
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 10. TRÌNH PHÁT PHIM (CINEMA PLAYER, ĐA PHIÊN BẢN, HLS TRACKS)
+     * ============================================================================
+     */
+    function switchPlayerPanel(panelId) {
+      document.querySelectorAll('.player-panel').forEach(el => el.classList.add('hidden'));
+      document.getElementById(`panel-${panelId}`)?.classList.remove('hidden');
+
+      document.querySelectorAll('.player-panel-btn').forEach(btn => {
+        const active = btn.dataset.panel === panelId;
+        btn.className = `player-panel-btn px-3 py-1 rounded-lg text-xs font-semibold transition ${
+          active ? 'bg-[#e50914] text-white' : 'text-gray-400 hover:text-white'
+        }`;
+      });
+    }
+
+    async function openPlayer(movieId) {
+      const movie = getAllMovies().find(m => m.id === movieId);
+      if (!movie) return;
+
+      AppState.currentMovie = movie;
+      AppState.currentVersionIndex = 0;
+      AppState.sub.cues = [];
+      AppState.sub.delay = 0;
+      document.getElementById('sub-delay-badge').textContent = '0.0s';
+      document.getElementById('sub-delay-input').value = 0;
+      document.getElementById('subtitle-box').classList.add('hidden');
+
+      const modal = document.getElementById('player-modal');
+      document.getElementById('player-title').textContent = movie.title;
+      document.getElementById('player-badge').textContent = movie.playable ? 'PHÁT NGAY' : 'VŨ TRỤ';
+      document.getElementById('player-desc').textContent = AppState.descViCache[movie.id] || movie.description || '';
+      document.getElementById('auto-translate-desc-toggle').checked = AppState.autoTranslateDesc;
+      document.getElementById('playback-speed').value = '1';
+
+      document.getElementById('player-meta').innerHTML = `
+        <span class="px-2 py-0.5 rounded bg-white/10 text-white font-semibold">${movie.year}</span>
+        <span class="px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 font-semibold">${movie.universe}</span>
+        <span class="text-amber-400 font-bold">★ ${movie.rating}</span>
+        ${movie.status ? `<span>• ${movie.status}</span>` : ''}
+      `;
+      document.getElementById('player-trailer-link').href =
+        `https://www.youtube.com/results?search_query=${encodeURIComponent(movie.title + ' official trailer')}`;
+
+      updatePlayerFavButton();
+      switchPlayerPanel('info');
+      renderCustomVersionsList();
+      modal.classList.remove('hidden');
+      document.body.style.overflow = 'hidden';
+
+      if (AppState.autoTranslateDesc && !AppState.descViCache[movie.id]) {
+        translateCurrentMovieDescription(false);
+      }
+
+      // Nếu phim từ Internet Archive chưa có phiên bản -> tải từ metadata
+      if (movie.sourceType === 'archive' && movie.identifier && movie.versions.length === 0) {
+        const loading = document.getElementById('player-loading');
+        loading.classList.remove('hidden');
+        try {
+          const res = await fetch(`https://archive.org/metadata/${movie.identifier}`);
+          const data = await res.json();
+          const files = (data.files || []).filter(f => f.name && f.name.toLowerCase().endsWith('.mp4'));
+          files.sort((a, b) => parseInt(b.size || 0) - parseInt(a.size || 0));
+          movie.versions = files.slice(0, 4).map((f, idx) => ({
+            label: `Archive MP4 #${idx + 1}`,
+            type: 'Bản gốc',
+            url: `https://archive.org/download/${movie.identifier}/${encodeURIComponent(f.name)}`,
+            subtitles: []
+          }));
+        } catch (e) {
+          console.error(e);
+        }
+        loading.classList.add('hidden');
+      }
+
+      renderVersionSwitcher();
+      if (movie.versions.length > 0) {
+        playVersion(0, false);
+      } else {
+        destroyHls();
+        const video = document.getElementById('cinema-video');
+        video.pause();
+        video.removeAttribute('src');
+        video.load();
+        document.getElementById('player-no-stream').classList.remove('hidden');
+      }
+      lucide.createIcons();
+    }
+
+    function renderVersionSwitcher() {
+      const container = document.getElementById('version-switcher');
+      const versions = AppState.currentMovie?.versions || [];
+      if (!versions.length) {
+        container.innerHTML = `<span class="text-xs text-gray-500">Chưa có phiên bản phát trực tiếp</span>`;
+        return;
+      }
+
+      container.innerHTML = `<span class="text-xs text-gray-400 mr-1">Phiên bản:</span>` + versions.map((v, idx) => {
+        const active = idx === AppState.currentVersionIndex;
+        return `
+          <button
+            onclick="playVersion(${idx}, true)"
+            class="px-3 py-1 rounded-lg text-xs font-semibold transition border ${
+              active
+                ? 'bg-[#e50914] border-[#e50914] text-white shadow'
+                : 'bg-white/5 border-white/10 text-gray-300 hover:bg-white/15'
+            }"
+          >
+            ${v.label || v.type}
+          </button>
+        `;
+      }).join('');
+    }
+
+    function playVersion(index, preserveTime = false) {
+      const movie = AppState.currentMovie;
+      const version = movie?.versions?.[index];
+      if (!version) return;
+
+      const video = document.getElementById('cinema-video');
+      const resumeTime = preserveTime ? video.currentTime : (AppState.progress[movie.id]?.time || 0);
+
+      AppState.currentVersionIndex = index;
+      renderVersionSwitcher();
+      document.getElementById('player-no-stream').classList.add('hidden');
+
+      // Cập nhật danh sách phụ đề gắn sẵn của phiên bản này
+      const attachedSelect = document.getElementById('attached-sub-select');
+      const subs = version.subtitles || [];
+      attachedSelect.innerHTML = subs.length
+        ? subs.map((s, i) => `<option value="${i}" class="bg-[#121622]">${s.label || s.lang || 'Phụ đề ' + (i + 1)}</option>`).join('')
+        : `<option value="" class="bg-[#121622]">-- Không có phụ đề gắn sẵn --</option>`;
+
+      // Tự động nạp phụ đề đầu tiên nếu có
+      if (subs.length > 0) {
+        selectAttachedSubtitle('0');
+      } else {
+        AppState.sub.cues = [];
+        updateSubtitleUiState();
+        renderCurrentSubtitleCue();
+      }
+
+      loadStreamIntoVideo(version.url, resumeTime);
+      if (preserveTime) showVideoOsd(`Đã chuyển: ${version.label || version.type}`);
+    }
+
+    function loadStreamIntoVideo(url, resumeTime = 0) {
+      const video = document.getElementById('cinema-video');
+      destroyHls();
+      document.getElementById('hls-audio-wrap').classList.add('hidden');
+      document.getElementById('hls-sub-wrap').classList.add('hidden');
+
+      if (url.includes('.m3u8') && window.Hls && Hls.isSupported()) {
+        const hls = new Hls({ enableWorker: true });
+        hls.loadSource(url);
+        hls.attachMedia(video);
+        hls.on(Hls.Events.MANIFEST_PARSED, () => {
+          if (resumeTime > 3) video.currentTime = resumeTime;
+          video.play().catch(() => {});
+          populateHlsTracks(hls);
+        });
+        hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, () => populateHlsTracks(hls));
+        hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, () => populateHlsTracks(hls));
+        hls.on(Hls.Events.ERROR, (_, data) => {
+          if (data.fatal) showToast('Lỗi tải luồng HLS (.m3u8). Kiểm tra CORS hoặc URL.', 'error');
+        });
+        AppState.hlsInstance = hls;
+      } else {
+        video.src = url;
+        video.onloadedmetadata = () => {
+          if (resumeTime > 3 && resumeTime < video.duration - 8) {
+            video.currentTime = resumeTime;
+          }
+          video.play().catch(() => {});
+        };
+      }
+    }
+
+    function populateHlsTracks(hls) {
+      const audioWrap = document.getElementById('hls-audio-wrap');
+      const audioSelect = document.getElementById('hls-audio-select');
+      const subWrap = document.getElementById('hls-sub-wrap');
+      const subSelect = document.getElementById('hls-sub-select');
+
+      if (hls.audioTracks && hls.audioTracks.length > 1) {
+        audioWrap.classList.remove('hidden');
+        audioSelect.innerHTML = hls.audioTracks.map((t, i) =>
+          `<option value="${i}" ${i === hls.audioTrack ? 'selected' : ''} class="bg-[#121622]">Âm thanh: ${t.name || t.lang || 'Track ' + (i + 1)}</option>`
+        ).join('');
+      }
+      if (hls.subtitleTracks && hls.subtitleTracks.length > 0) {
+        subWrap.classList.remove('hidden');
+        subSelect.innerHTML = `<option value="-1" class="bg-[#121622]">Sub HLS: Tắt</option>` + hls.subtitleTracks.map((t, i) =>
+          `<option value="${i}" ${i === hls.subtitleTrack ? 'selected' : ''} class="bg-[#121622]">Sub HLS: ${t.name || t.lang || 'Track ' + (i + 1)}</option>`
+        ).join('');
+      }
+    }
+
+    function switchHlsAudioTrack(idx) {
+      if (AppState.hlsInstance) {
+        AppState.hlsInstance.audioTrack = parseInt(idx, 10);
+        showVideoOsd('Đã chuyển kênh âm thanh HLS');
+      }
+    }
+
+    function switchHlsSubTrack(idx) {
+      if (AppState.hlsInstance) {
+        AppState.hlsInstance.subtitleTrack = parseInt(idx, 10);
+        showVideoOsd(idx === '-1' ? 'Đã tắt phụ đề HLS' : 'Đã bật phụ đề HLS');
+      }
+    }
+
+    function destroyHls() {
+      if (AppState.hlsInstance) {
+        AppState.hlsInstance.destroy();
+        AppState.hlsInstance = null;
+      }
+    }
+
+    function closePlayer() {
+      stopAiSubtitleTranslation();
+      saveCurrentVideoProgress();
+      const video = document.getElementById('cinema-video');
+      video.pause();
+      destroyHls();
+      if (document.fullscreenElement) document.exitFullscreen?.();
+      document.getElementById('player-modal').classList.add('hidden');
+      document.body.style.overflow = '';
+      AppState.currentMovie = null;
+      renderApp();
+    }
+
+    function toggleStageFullscreen() {
+      const stage = document.getElementById('player-stage');
+      if (!document.fullscreenElement) {
+        stage.requestFullscreen?.().catch(() => {});
+      } else {
+        document.exitFullscreen?.();
+      }
+    }
+
+    function seekVideo(seconds) {
+      const video = document.getElementById('cinema-video');
+      video.currentTime = Math.max(0, Math.min(video.duration || 0, video.currentTime + seconds));
+      showVideoOsd(`${seconds > 0 ? '+' : ''}${seconds}s`);
+    }
+
+    function changePlaybackSpeed(rate) {
+      document.getElementById('cinema-video').playbackRate = parseFloat(rate);
+      showVideoOsd(`Tốc độ: ${rate}x`);
+    }
+
+    function saveCurrentVideoProgress() {
+      const video = document.getElementById('cinema-video');
+      const movie = AppState.currentMovie;
+      if (!movie || !video.duration || isNaN(video.duration) || video.currentTime < 3) return;
+      AppState.progress[movie.id] = {
+        time: video.currentTime,
+        duration: video.duration,
+        updatedAt: Date.now()
+      };
+      saveState(STORAGE_KEYS.PROGRESS, AppState.progress);
+    }
+
+    // Gắn phiên bản cá nhân vào phim đang mở (lưu localStorage)
+    function addCustomVersionToCurrent() {
+      const movie = AppState.currentMovie;
+      if (!movie) return;
+      const type = document.getElementById('attach-ver-type').value;
+      const url = document.getElementById('attach-ver-url').value.trim();
+      const subUrl = document.getElementById('attach-ver-sub').value.trim();
+
+      if (!url) return showToast('Vui lòng nhập link video (.m3u8 hoặc .mp4)', 'error');
+
+      const newVer = {
+        id: 'ver_' + Date.now(),
+        label: `${type} (Cá nhân)`,
+        type,
+        url,
+        subtitles: subUrl ? [{ lang: 'vi', label: `Phụ đề ${type}`, url: subUrl }] : []
+      };
+
+      if (!AppState.customVersions[movie.id]) AppState.customVersions[movie.id] = [];
+      AppState.customVersions[movie.id].unshift(newVer);
+      saveState(STORAGE_KEYS.CUSTOM_VERSIONS, AppState.customVersions);
+
+      movie.versions.unshift(newVer);
+      movie.playable = true;
+
+      document.getElementById('attach-ver-url').value = '';
+      document.getElementById('attach-ver-sub').value = '';
+      renderCustomVersionsList();
+      renderVersionSwitcher();
+      playVersion(0, false);
+      showToast(`Đã lưu phiên bản ${type} vào phim này!`, 'success');
+    }
+
+    function removeCustomVersion(verId) {
+      const movie = AppState.currentMovie;
+      if (!movie) return;
+      AppState.customVersions[movie.id] = (AppState.customVersions[movie.id] || []).filter(v => v.id !== verId);
+      saveState(STORAGE_KEYS.CUSTOM_VERSIONS, AppState.customVersions);
+      movie.versions = movie.versions.filter(v => v.id !== verId);
+      renderCustomVersionsList();
+      renderVersionSwitcher();
+      showToast('Đã xóa phiên bản cá nhân', 'info');
+    }
+
+    function renderCustomVersionsList() {
+      const el = document.getElementById('custom-versions-list');
+      const list = AppState.customVersions[AppState.currentMovie?.id] || [];
+      if (!list.length) {
+        el.innerHTML = '';
+        return;
+      }
+      el.innerHTML = list.map(v => `
+        <div class="flex items-center justify-between gap-2 bg-white/5 px-3 py-2 rounded-xl text-xs">
+          <div class="min-w-0 truncate">
+            <span class="font-bold text-blue-300">[${v.type}]</span>
+            <span class="text-gray-400 ml-1">${v.url}</span>
+          </div>
+          <button onclick="removeCustomVersion('${v.id}')" class="text-red-400 hover:text-red-300 shrink-0">Xóa</button>
+        </div>
+      `).join('');
+    }
+
+    // Sự kiện video timeupdate: cập nhật phụ đề & lưu tiến độ
+    const videoEl = document.getElementById('cinema-video');
+    videoEl.addEventListener('timeupdate', () => {
+      renderCurrentSubtitleCue();
+      if (Math.floor(videoEl.currentTime) % 4 === 0) saveCurrentVideoProgress();
+    });
+
+    /**
+     * ============================================================================
+     * 11. GIAO DIỆN CHÍNH (RENDER TABS, CARDS, NGUỒN MẪU ĐA PHIÊN BẢN)
+     * ============================================================================
+     */
+    const SAMPLE_MULTI_M3U = `#EXTM3U
+#EXTINF:-1 tvg-logo="https://archive.org/services/img/superman_1941" group-title="DC" audio-type="Vietsub",Superman: The Mad Scientist [Vietsub]
+https://archive.org/download/superman_1941/superman_1941_512kb.mp4
+#EXTINF:-1 tvg-logo="https://archive.org/services/img/superman_1941" group-title="DC" audio-type="Thuyết minh",Superman: The Mad Scientist [Thuyết minh]
+https://archive.org/download/superman_the_mechanical_monsters/superman_the_mechanical_monsters_512kb.mp4`;
+
+    const SAMPLE_MULTI_JSON = JSON.stringify([
+      {
+        title: "Superman Anthology (Mẫu đa phiên bản)",
+        year: "1941",
+        universe: "DC",
+        rating: "8.5",
+        poster: "https://archive.org/services/img/superman_1941",
+        description: "Phim mẫu minh họa chuyển đổi nhanh Vietsub / Thuyết minh / Lồng tiếng từ JSON Feed.",
+        versions: [
+          {
+            label: "Vietsub HD",
+            type: "Vietsub",
+            url: "https://archive.org/download/superman_1941/superman_1941_512kb.mp4",
+            subtitles: []
+          },
+          {
+            label: "Thuyết minh",
+            type: "Thuyết minh",
+            url: "https://archive.org/download/superman_billion_dollar_limited/superman_billion_dollar_limited_512kb.mp4",
+            subtitles: []
+          }
+        ]
+      }
+    ], null, 2);
+
+    function loadSampleSource(type) {
+      const isJson = type === 'json';
+      AppState.customSources.push({
+        id: 'sample_' + Date.now(),
+        name: isJson ? 'Mẫu JSON đa phiên bản' : 'Mẫu M3U đa phiên bản',
+        url: isJson ? 'inline://sample-multi.json' : 'inline://sample-multi.m3u',
+        type,
+        inlineContent: isJson ? SAMPLE_MULTI_JSON : SAMPLE_MULTI_M3U,
+        lastCount: 0,
+        lastSync: '',
+        status: 'pending'
+      });
+      saveState(STORAGE_KEYS.CUSTOM_SOURCES, AppState.customSources);
+      syncAllSources(true);
+    }
+
+    function switchTab(tab) {
+      AppState.activeTab = tab;
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      renderApp();
+    }
+
+    function setFilter(filter) {
+      AppState.activeFilter = filter;
+      renderApp();
+    }
+
+    function handleSearch(val) {
+      AppState.searchQuery = val;
+      document.getElementById('clear-search-btn').classList.toggle('hidden', !val);
+      renderApp();
+    }
+
+    function clearSearch() {
+      document.getElementById('search-input').value = '';
+      handleSearch('');
+    }
+
+    function updateStatusBar() {
+      const all = getAllMovies();
+      const playableCount = all.filter(m => m.playable).length;
+      document.getElementById('status-summary').textContent =
+        `${all.length} phim • ${playableCount} phim phát ngay • ${AppState.customSources.length} nguồn cá nhân`;
+      document.getElementById('last-sync-label').textContent =
+        AppState.lastSyncTime ? `Cập nhật ${AppState.lastSyncTime}` : 'Sẵn sàng';
+      document.getElementById('nav-fav-count').textContent = AppState.favorites.length;
+    }
+
+    function updateNavStyles() {
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const active = btn.dataset.tab === AppState.activeTab;
+        btn.className = `nav-btn px-3.5 py-1.5 rounded-lg text-sm font-medium transition flex items-center gap-1.5 ${
+          active ? 'bg-[#e50914] text-white shadow-md shadow-red-600/30' : 'text-gray-300 hover:text-white hover:bg-white/5'
+        }`;
+      });
+      document.querySelectorAll('.mobile-nav-btn').forEach(btn => {
+        const active = btn.dataset.tab === AppState.activeTab;
+        btn.className = `mobile-nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-[11px] font-medium transition ${
+          active ? 'text-[#e50914] bg-white/5' : 'text-gray-400 hover:text-white'
+        }`;
+      });
+    }
+
+    function renderMovieCard(movie) {
+      const isFav = AppState.favorites.includes(movie.id);
+      const prog = AppState.progress[movie.id];
+      const pct = prog && prog.duration > 0 ? Math.min(100, Math.round((prog.time / prog.duration) * 100)) : 0;
+      const verCount = movie.versions?.length || 0;
+
+      return `
+        <div class="movie-card group relative bg-[#151a28] rounded-2xl overflow-hidden border border-white/10 flex flex-col cursor-pointer" onclick="openPlayer('${movie.id}')">
+          <div class="relative aspect-[2/3] w-full overflow-hidden bg-[#0d111a]">
+            <img src="${movie.poster}" alt="${movie.title}" loading="lazy" onerror="this.src='https://placehold.co/400x600/171c2b/e50914?text=HeroStream'" class="w-full h-full object-cover group-hover:scale-105 transition duration-500" />
+            <div class="absolute inset-0 bg-gradient-to-t from-[#0a0c12] via-transparent to-black/30 opacity-90"></div>
+            <div class="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-1">
+              <span class="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase ${movie.playable ? 'bg-[#e50914] text-white' : 'bg-blue-600/90 text-white'}">
+                ${verCount > 1 ? `${verCount} bản` : (movie.playable ? 'Phát ngay' : 'Vũ trụ')}
+              </span>
+              <span class="px-1.5 py-0.5 rounded-md text-[11px] font-bold bg-black/70 text-amber-400">★ ${movie.rating}</span>
+            </div>
+            <div class="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition duration-200">
+              <div class="w-12 h-12 rounded-full bg-[#e50914]/90 text-white flex items-center justify-center shadow-xl">
+                <i data-lucide="play" class="w-5 h-5 fill-white ml-0.5"></i>
+              </div>
+            </div>
+            <button onclick="event.stopPropagation(); toggleFavorite('${movie.id}')" class="absolute bottom-2.5 right-2.5 p-2 rounded-full bg-black/60 hover:bg-black/90 border border-white/10 transition">
+              <i data-lucide="heart" class="w-4 h-4 ${isFav ? 'text-[#e50914] fill-[#e50914]' : 'text-white'}"></i>
+            </button>
+            ${pct > 0 ? `<div class="absolute bottom-0 inset-x-0 h-1 bg-white/20"><div class="h-full bg-[#e50914]" style="width:${pct}%"></div></div>` : ''}
+          </div>
+          <div class="p-3 flex-1 flex flex-col justify-between">
+            <h3 class="text-sm font-bold text-white line-clamp-2 group-hover:text-[#e50914] transition">${movie.title}</h3>
+            <div class="mt-2 flex items-center justify-between text-[11px] text-gray-400">
+              <span>${movie.year}</span>
+              <span class="px-1.5 py-0.5 rounded bg-white/5 text-blue-300 font-medium">${movie.universe}</span>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderHeroBanner() {
+      const hero = AppState.archiveMovies[0] || FALLBACK_ARCHIVE_MOVIES[0];
+      const isFav = AppState.favorites.includes(hero.id);
+      return `
+        <section class="relative rounded-3xl overflow-hidden border border-white/10 bg-[#121622] min-h-[320px] sm:min-h-[400px] flex items-end">
+          <img src="${hero.poster}" alt="${hero.title}" class="absolute inset-0 w-full h-full object-cover opacity-40 scale-105 blur-[2px]" />
+          <div class="absolute inset-0 bg-gradient-to-t from-[#0a0c12] via-[#0a0c12]/70 to-transparent"></div>
+          <div class="absolute inset-0 bg-gradient-to-r from-[#0a0c12] via-[#0a0c12]/60 to-transparent"></div>
+          <div class="relative z-10 p-6 sm:p-10 max-w-2xl space-y-4">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="px-3 py-1 rounded-full bg-[#e50914] text-white text-xs font-bold uppercase">Sẵn phụ đề mẫu test AI</span>
+              <span class="px-3 py-1 rounded-full bg-white/10 text-blue-300 text-xs font-semibold">${hero.universe} • ${hero.year}</span>
+            </div>
+            <h1 class="text-2xl sm:text-4xl font-black text-white leading-tight">${hero.title}</h1>
+            <p class="text-sm sm:text-base text-gray-300 line-clamp-2">${AppState.descViCache[hero.id] || hero.description}</p>
+            <div class="flex flex-wrap items-center gap-3 pt-1">
+              <button onclick="openPlayer('${hero.id}')" class="px-6 py-3 rounded-xl bg-[#e50914] hover:bg-red-700 text-white font-bold text-sm flex items-center gap-2 shadow-xl shadow-red-600/30 transition">
+                <i data-lucide="play" class="w-5 h-5 fill-white"></i> Xem ngay & Test Dịch AI
+              </button>
+              <button onclick="toggleFavorite('${hero.id}')" class="px-5 py-3 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white font-semibold text-sm flex items-center gap-2 transition">
+                <i data-lucide="heart" class="w-5 h-5 ${isFav ? 'text-[#e50914] fill-[#e50914]' : ''}"></i> ${isFav ? 'Đã yêu thích' : 'Yêu thích'}
+              </button>
+            </div>
+          </div>
+        </section>
+      `;
+    }
+
+    function renderContinueWatching() {
+      const all = getAllMovies();
+      const movies = Object.entries(AppState.progress)
+        .filter(([_, p]) => p.time > 5 && p.duration > 0)
+        .sort((a, b) => (b[1].updatedAt || 0) - (a[1].updatedAt || 0))
+        .map(([id, prog]) => ({ movie: all.find(m => m.id === id), prog }))
+        .filter(x => x.movie);
+      if (!movies.length) return '';
+
+      return `
+        <section class="space-y-3">
+          <h2 class="text-lg sm:text-xl font-bold text-white flex items-center gap-2">
+            <i data-lucide="history" class="w-5 h-5 text-[#e50914]"></i> Tiếp tục xem
+          </h2>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            ${movies.slice(0, 4).map(({ movie, prog }) => {
+              const pct = Math.min(100, Math.round((prog.time / prog.duration) * 100));
+              return `
+                <div onclick="openPlayer('${movie.id}')" class="glass-card rounded-2xl p-3 flex items-center gap-3 cursor-pointer hover:border-[#e50914]/50 transition">
+                  <img src="${movie.poster}" class="w-14 h-20 rounded-xl object-cover shrink-0 bg-black" onerror="this.src='https://placehold.co/100x150/171c2b/e50914?text=Hero'" />
+                  <div class="flex-1 min-w-0">
+                    <h4 class="text-sm font-bold text-white truncate">${movie.title}</h4>
+                    <p class="text-xs text-gray-400 mt-0.5">${formatTime(prog.time)} / ${formatTime(prog.duration)}</p>
+                    <div class="mt-2 h-1.5 w-full bg-white/10 rounded-full overflow-hidden">
+                      <div class="h-full bg-[#e50914]" style="width:${pct}%"></div>
+                    </div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </section>
+      `;
+    }
+
+    function renderSourcesManager() {
+      return `
+        <div class="space-y-6">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h1 class="text-2xl font-black text-white">Quản lý nguồn phát đa phiên bản (M3U / JSON)</h1>
+              <p class="text-sm text-gray-400 mt-1">Hỗ trợ tự động gộp Vietsub / Thuyết minh / Lồng tiếng và đọc thẻ phụ đề đi kèm.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button onclick="loadSampleSource('m3u')" class="px-3.5 py-2 rounded-xl bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/30 text-blue-300 text-xs font-semibold transition">
+                + Nạp Mẫu M3U đa phiên bản
+              </button>
+              <button onclick="loadSampleSource('json')" class="px-3.5 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/30 text-emerald-300 text-xs font-semibold transition">
+                + Nạp Mẫu JSON đa phiên bản
+              </button>
+            </div>
+          </div>
+
+          <!-- Form thêm nguồn mới -->
+          <div class="glass-card rounded-2xl p-5 space-y-4">
+            <h2 class="text-base font-bold text-white flex items-center gap-2">
+              <i data-lucide="plus-circle" class="w-5 h-5 text-[#e50914]"></i> Thêm nguồn M3U / JSON cá nhân
+            </h2>
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
+              <input id="new-source-name" type="text" placeholder="Tên nguồn (VD: Kho NAS)" class="bg-black/40 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white outline-none focus:border-blue-500" />
+              <input id="new-source-url" type="url" placeholder="URL file .m3u / .m3u8 / .json" class="md:col-span-2 bg-black/40 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white outline-none focus:border-blue-500" />
+              <select id="new-source-type" class="bg-black/40 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white outline-none">
+                <option value="m3u" class="bg-[#121622]">M3U / M3U8 Playlist</option>
+                <option value="json" class="bg-[#121622]">JSON Feed</option>
+              </select>
+            </div>
+            <button onclick="addCustomSource()" class="px-5 py-2.5 rounded-xl bg-[#e50914] hover:bg-red-700 text-white text-sm font-semibold transition">
+              Thêm & Đồng bộ ngay
+            </button>
+          </div>
+
+          <!-- Danh sách nguồn -->
+          <div class="glass-card rounded-2xl p-5 space-y-3">
+            <h2 class="text-base font-bold text-white">Nguồn cá nhân đã kết nối (${AppState.customSources.length})</h2>
+            ${AppState.customSources.length === 0 ? `<p class="text-sm text-gray-500 italic">Chưa có nguồn cá nhân. Bạn có thể bấm nút "Nạp Mẫu" ở trên để test ngay tính năng chuyển Vietsub / Thuyết minh!</p>` : AppState.customSources.map(src => `
+              <div class="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-white/[0.03] border border-white/10">
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-2">
+                    <span class="font-bold text-sm text-white">${src.name}</span>
+                    <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-500/20 text-purple-300 uppercase">${src.type}</span>
+                  </div>
+                  <p class="text-xs text-gray-400 truncate mt-0.5">${src.url}</p>
+                  <p class="text-[11px] text-gray-500 mt-0.5">Đã kéo: ${src.lastCount || 0} phim • Cập nhật: ${src.lastSync || 'Chưa'}</p>
+                </div>
+                <button onclick="removeCustomSource('${src.id}')" class="p-2 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-400 transition">
+                  <i data-lucide="trash-2" class="w-4 h-4"></i>
+                </button>
+              </div>
+            `).join('')}
+          </div>
+
+          <!-- Cú pháp mẫu -->
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div class="glass-card rounded-2xl p-5 space-y-2">
+              <div class="flex items-center justify-between">
+                <h3 class="text-sm font-bold text-white">Cú pháp M3U đa phiên bản + Vietsub</h3>
+                <button onclick="copyText(SAMPLE_MULTI_M3U)" class="text-xs text-blue-400 hover:text-blue-300">Sao chép</button>
+              </div>
+              <pre class="bg-black/50 p-3 rounded-xl text-[11px] text-blue-300 overflow-x-auto">${escapeHtml(SAMPLE_MULTI_M3U)}</pre>
+            </div>
+            <div class="glass-card rounded-2xl p-5 space-y-2">
+              <div class="flex items-center justify-between">
+                <h3 class="text-sm font-bold text-white">Cú pháp JSON đa phiên bản (versions)</h3>
+                <button onclick="copyText(SAMPLE_MULTI_JSON)" class="text-xs text-blue-400 hover:text-blue-300">Sao chép</button>
+              </div>
+              <pre class="bg-black/50 p-3 rounded-xl text-[11px] text-emerald-300 overflow-x-auto">${escapeHtml(SAMPLE_MULTI_JSON)}</pre>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderApp() {
+      updateNavStyles();
+      updateStatusBar();
+      const container = document.getElementById('app-content');
+      const allMovies = getAllMovies();
+
+      if (AppState.activeTab === 'sources') {
+        container.innerHTML = renderSourcesManager();
+        lucide.createIcons();
+        return;
+      }
+
+      let displayList = allMovies;
+      let sectionTitle = 'Khám phá kho phim siêu anh hùng';
+      if (AppState.activeTab === 'playable') {
+        displayList = allMovies.filter(m => m.playable);
+        sectionTitle = 'Phim phát trực tiếp ngay lập tức';
+      } else if (AppState.activeTab === 'universe') {
+        displayList = allMovies.filter(m => m.sourceType === 'tvmaze');
+        sectionTitle = 'Danh mục Vũ trụ Siêu Anh Hùng (TVMaze)';
+      } else if (AppState.activeTab === 'favorites') {
+        displayList = allMovies.filter(m => AppState.favorites.includes(m.id));
+        sectionTitle = 'Danh sách Yêu thích';
+      }
+
+      const filtered = getFilteredMovies(displayList);
+      const filters = [
+        { id: 'all', label: 'Tất cả' },
+        { id: 'playable', label: 'Phát trực tiếp' },
+        { id: 'DC', label: 'DC' },
+        { id: 'Marvel', label: 'Marvel' },
+        { id: 'classic', label: 'Cổ điển' },
+        { id: 'custom', label: 'Nguồn cá nhân' }
+      ];
+
+      let html = '';
+      if (AppState.activeTab === 'home' && !AppState.searchQuery) {
+        html += renderHeroBanner();
+        html += renderContinueWatching();
+      }
+
+      html += `
+        <section class="space-y-4">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <h2 class="text-xl sm:text-2xl font-black text-white">
+              ${AppState.searchQuery ? `Tìm kiếm: "${AppState.searchQuery}"` : sectionTitle}
+              <span class="text-sm font-normal text-gray-400 ml-2">(${filtered.length})</span>
+            </h2>
+            <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+              ${filters.map(f => `
+                <button onclick="setFilter('${f.id}')" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition border ${
+                  AppState.activeFilter === f.id ? 'bg-[#e50914] border-[#e50914] text-white' : 'bg-white/5 border-white/10 text-gray-300 hover:bg-white/10'
+                }">${f.label}</button>
+              `).join('')}
+            </div>
+          </div>
+
+          ${filtered.length === 0 ? `
+            <div class="glass-card rounded-2xl p-12 text-center space-y-2">
+              <i data-lucide="film" class="w-12 h-12 text-gray-500 mx-auto"></i>
+              <h3 class="text-lg font-bold text-white">Không tìm thấy phim phù hợp</h3>
+            </div>
+          ` : `
+            <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 sm:gap-5">
+              ${filtered.map(renderMovieCard).join('')}
+            </div>
+          `}
+        </section>
+      `;
+
+      container.innerHTML = html;
+      lucide.createIcons();
+    }
+
+    /**
+     * ============================================================================
+     * 12. YÊU THÍCH, NGUỒN CÁ NHÂN & PHÁT NHANH
+     * ============================================================================
+     */
+    function toggleFavorite(movieId) {
+      const idx = AppState.favorites.indexOf(movieId);
+      if (idx === -1) {
+        AppState.favorites.push(movieId);
+        showToast('Đã thêm vào Yêu thích', 'success');
+      } else {
+        AppState.favorites.splice(idx, 1);
+        showToast('Đã bỏ khỏi Yêu thích', 'info');
+      }
+      saveState(STORAGE_KEYS.FAVORITES, AppState.favorites);
+      updatePlayerFavButton();
+      renderApp();
+    }
+
+    function toggleFavoriteCurrent() {
+      if (AppState.currentMovie) toggleFavorite(AppState.currentMovie.id);
+    }
+
+    function updatePlayerFavButton() {
+      const btn = document.getElementById('player-fav-btn');
+      if (!btn || !AppState.currentMovie) return;
+      const isFav = AppState.favorites.includes(AppState.currentMovie.id);
+      btn.innerHTML = `<i data-lucide="heart" class="w-3.5 h-3.5 ${isFav ? 'text-[#e50914] fill-[#e50914]' : ''}"></i> <span class="hidden sm:inline">${isFav ? 'Đã yêu thích' : 'Yêu thích'}</span>`;
+      lucide.createIcons();
+    }
+
+    async function addCustomSource() {
+      const name = document.getElementById('new-source-name').value.trim();
+      const url = document.getElementById('new-source-url').value.trim();
+      const type = document.getElementById('new-source-type').value;
+      if (!name || !url) return showToast('Vui lòng nhập đầy đủ tên và URL', 'error');
+
+      AppState.customSources.push({ id: 'src_' + Date.now(), name, url, type, lastCount: 0, lastSync: '', status: 'pending' });
+      saveState(STORAGE_KEYS.CUSTOM_SOURCES, AppState.customSources);
+      await syncAllSources(true);
+    }
+
+    function removeCustomSource(id) {
+      AppState.customSources = AppState.customSources.filter(s => s.id !== id);
+      saveState(STORAGE_KEYS.CUSTOM_SOURCES, AppState.customSources);
+      AppState.customMovies = AppState.customMovies.filter(m => !m.id.includes(id));
+      renderApp();
+      showToast('Đã xóa nguồn cá nhân', 'info');
+    }
+
+    function openQuickPlayModal() {
+      document.getElementById('quick-play-modal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeQuickPlayModal() {
+      document.getElementById('quick-play-modal').classList.add('hidden');
+    }
+
+    function onQuickLocalFileSelected(type, input) {
+      const file = input.files?.[0];
+      if (!file) return;
+      if (type === 'video') {
+        AppState.quickLocal.videoFile = file;
+        document.getElementById('quick-local-video-label').textContent = file.name;
+      } else {
+        AppState.quickLocal.subFile = file;
+        document.getElementById('quick-local-sub-label').textContent = file.name;
+      }
+    }
+
+    function playQuickUrl() {
+      const url = document.getElementById('quick-url-input').value.trim();
+      const subUrl = document.getElementById('quick-sub-url-input').value.trim();
+      const title = document.getElementById('quick-title-input').value.trim() || 'Phát nhanh URL cá nhân';
+      if (!url) return showToast('Vui lòng dán đường dẫn video', 'error');
+
+      closeQuickPlayModal();
+      const tempMovie = {
+        id: 'quick_' + Date.now(),
+        title,
+        year: 'Trực tiếp',
+        universe: 'Cá nhân',
+        playable: true,
+        rating: 'HD',
+        description: `Đang phát trực tiếp từ URL: ${url}`,
+        versions: [{
+          label: 'Phát nhanh',
+          type: 'Vietsub',
+          url,
+          subtitles: subUrl ? [{ lang: 'vi', label: 'Phụ đề URL', url: subUrl }] : []
+        }]
+      };
+      AppState.customMovies.unshift(tempMovie);
+      openPlayer(tempMovie.id);
+    }
+
+    function playQuickLocalBundle() {
+      const videoFile = AppState.quickLocal.videoFile;
+      const subFile = AppState.quickLocal.subFile;
+      if (!videoFile) return showToast('Vui lòng chọn tệp video từ máy tính', 'error');
+
+      const blobUrl = URL.createObjectURL(videoFile);
+      closeQuickPlayModal();
+
+      const launch = (inlineSubText = null) => {
+        const tempMovie = {
+          id: 'local_' + Date.now(),
+          title: videoFile.name,
+          year: 'Cục bộ',
+          universe: 'Máy tính',
+          playable: true,
+          rating: 'LOCAL',
+          description: `Đang phát tệp video từ máy tính (${(videoFile.size / 1024 / 1024).toFixed(1)} MB).`,
+          versions: [{
+            label: 'File máy tính',
+            type: 'Bản gốc',
+            url: blobUrl,
+            subtitles: inlineSubText ? [{ lang: 'auto', label: subFile.name, inlineContent: inlineSubText }] : []
+          }]
+        };
+        AppState.customMovies.unshift(tempMovie);
+        openPlayer(tempMovie.id);
+      };
+
+      if (subFile) {
+        const reader = new FileReader();
+        reader.onload = (e) => launch(e.target.result);
+        reader.readAsText(subFile, 'UTF-8');
+      } else {
+        launch(null);
+      }
+    }
+
+    function copyText(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('Đã sao chép vào bộ nhớ tạm!', 'success');
+      } catch (e) {
+        showToast('Không thể sao chép tự động', 'error');
+      }
+      document.body.removeChild(ta);
+    }
+
+    /**
+     * ============================================================================
+     * 13. PHÍM TẮT TRÌNH PHÁT PHIM ĐẦY ĐỦ
+     * ============================================================================
+     */
+    document.addEventListener('keydown', (e) => {
+      const modal = document.getElementById('player-modal');
+      if (modal.classList.contains('hidden')) return;
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+
+      const video = document.getElementById('cinema-video');
+      if (e.code === 'Space') {
+        e.preventDefault();
+        video.paused ? video.play() : video.pause();
+        showVideoOsd(video.paused ? 'Tạm dừng' : 'Đang phát');
+      } else if (e.code === 'ArrowLeft') {
+        e.preventDefault();
+        seekVideo(-10);
+      } else if (e.code === 'ArrowRight') {
+        e.preventDefault();
+        seekVideo(10);
+      } else if (e.code === 'ArrowUp') {
+        e.preventDefault();
+        video.volume = Math.min(1, Math.round((video.volume + 0.1) * 10) / 10);
+        showVideoOsd(`Âm lượng: ${Math.round(video.volume * 100)}%`);
+      } else if (e.code === 'ArrowDown') {
+        e.preventDefault();
+        video.volume = Math.max(0, Math.round((video.volume - 0.1) * 10) / 10);
+        showVideoOsd(`Âm lượng: ${Math.round(video.volume * 100)}%`);
+      } else if (e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        toggleStageFullscreen();
+      } else if (e.key.toLowerCase() === 'c') {
+        e.preventDefault();
+        toggleSubtitles();
+      } else if (e.key === '[') {
+        e.preventDefault();
+        adjustSubDelay(-0.5);
+      } else if (e.key === ']') {
+        e.preventDefault();
+        adjustSubDelay(0.5);
+      } else if (e.code === 'Escape') {
+        closePlayer();
+      }
+    });
+
+    /**
+     * ============================================================================
+     * 14. KHỞI CHẠY ỨNG DỤNG
+     * ============================================================================
+     */
+    window.addEventListener('DOMContentLoaded', () => {
+      renderApp();
+      lucide.createIcons();
+      if (AppState.autoSync) syncAllSources(false);
+    });
+  </script>
+</body>
+</html>
